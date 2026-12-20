@@ -1,0 +1,9 @@
+[
+  { "name": "known detail", "op": "issue.get", "input": { "id": "run-phase-j.9.2" }, "expect_ok": true, "expect_issue": "run-phase-j.9.2" },
+  { "name": "missing detail", "op": "issue.get", "input": { "id": "parity-missing" }, "expect_ok": false },
+  { "name": "filtered list", "op": "issue.list", "input": { "status": "closed", "label": "module:desktop", "limit": 10 }, "expect_ok": true, "expect_ids": ["run-phase-j.9.11"] },
+  { "name": "ready first page", "op": "issue.ready", "input": { "limit": 1 }, "expect_ok": true, "expect_ids": ["run-phase-j.10"], "expect_cursor": "run-phase-j.10" },
+  { "name": "ready second page", "op": "issue.ready", "input": { "limit": 1, "cursor": "run-phase-j.10" }, "expect_ok": true, "expect_ids": ["run-phase-j.10.3"], "expect_cursor": "run-phase-j.10.3" },
+  { "name": "search", "op": "issue.search", "input": { "text": "npm channel", "limit": 10 }, "expect_ok": true, "expect_ids": ["run-phase-j.10.10"] },
+  { "name": "invalid input", "op": "issue.ready", "input": { "limit": "many" }, "expect_ok": false }
+]
