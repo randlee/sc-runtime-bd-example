@@ -1,9 +1,8 @@
 //! The local SQLite issue snapshot and its application operations.
 
-mod model;
 mod store;
 
-pub use model::{
+pub use bd_example_issue_types::{
     AddComment, Comment, Dependency, Issue, IssueDetail, IssueFilter, IssuePage, IssueSummary,
     Paging, SearchIssues,
 };
