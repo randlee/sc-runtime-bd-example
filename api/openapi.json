@@ -1,0 +1,889 @@
+{
+  "components": {
+    "schemas": {
+      "AddComment": {
+        "description": "Add a comment to the example's local issue store.",
+        "properties": {
+          "author": {
+            "description": "Identity to attribute the local comment to.",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "Identifier of the issue to comment on.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Comment text to store locally.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "author",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Comment": {
+        "description": "Comment attached to an issue.",
+        "properties": {
+          "author": {
+            "description": "Identity credited for the comment.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "Timestamp when the comment was added.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable identifier of the comment.",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "Identifier of the issue being discussed.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Comment text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "author",
+          "text",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "Dependency": {
+        "description": "Directed relationship between two issues.",
+        "properties": {
+          "created_at": {
+            "description": "Timestamp when the dependency was recorded.",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Identity that added the dependency, when available.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "depends_on_id": {
+            "description": "Issue on the other end of the dependency.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Dependency identifier, when supplied by the export.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "description": "Issue that declares the dependency.",
+            "type": "string"
+          },
+          "metadata": {
+            "description": "Opaque dependency metadata from Beads, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "description": "Beads thread identifier, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "Beads dependency type.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "depends_on_id",
+          "type",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "EnvelopeFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "$ref": "#/components/schemas/OpError"
+          },
+          "ok": {
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "data",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EnvelopeSuccess_Comment": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "Comment attached to an issue.",
+            "properties": {
+              "author": {
+                "description": "Identity credited for the comment.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "Timestamp when the comment was added.",
+                "type": "string"
+              },
+              "id": {
+                "description": "Stable identifier of the comment.",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "Identifier of the issue being discussed.",
+                "type": "string"
+              },
+              "text": {
+                "description": "Comment text.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "author",
+              "text",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "type": "null"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "data",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EnvelopeSuccess_IssueDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "Issue with dependency details and local comments.",
+            "properties": {
+              "incoming_dependencies": {
+                "description": "Dependencies declared by other issues that reference this issue.",
+                "items": {
+                  "$ref": "#/components/schemas/Dependency"
+                },
+                "type": "array"
+              },
+              "issue": {
+                "$ref": "#/components/schemas/Issue",
+                "description": "The issue, its outgoing dependencies, and its comments."
+              }
+            },
+            "required": [
+              "issue",
+              "incoming_dependencies"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "type": "null"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "data",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EnvelopeSuccess_IssuePage": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "One page of issues ordered by their identifier.",
+            "properties": {
+              "items": {
+                "description": "Issues on this page in identifier order.",
+                "items": {
+                  "$ref": "#/components/schemas/IssueSummary"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "description": "Pass this cursor to get the next page. Null marks the last page.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "type": "null"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "data",
+          "error"
+        ],
+        "type": "object"
+      },
+      "EnvelopeSuccess_ReadyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "properties": {
+              "status": {
+                "description": "Whether the configured stores can answer queries.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          "error": {
+            "type": "null"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ok",
+          "data",
+          "error"
+        ],
+        "type": "object"
+      },
+      "Envelope_Comment": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EnvelopeSuccess_Comment"
+          },
+          {
+            "$ref": "#/components/schemas/EnvelopeFailure"
+          }
+        ]
+      },
+      "Envelope_IssueDetail": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EnvelopeSuccess_IssueDetail"
+          },
+          {
+            "$ref": "#/components/schemas/EnvelopeFailure"
+          }
+        ]
+      },
+      "Envelope_IssuePage": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EnvelopeSuccess_IssuePage"
+          },
+          {
+            "$ref": "#/components/schemas/EnvelopeFailure"
+          }
+        ]
+      },
+      "Envelope_ReadyBody_ReadyBody": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EnvelopeSuccess_ReadyBody"
+          },
+          {
+            "$ref": "#/components/schemas/EnvelopeFailure"
+          }
+        ]
+      },
+      "ErrorKind": {
+        "enum": [
+          "invalid_input",
+          "not_found",
+          "conflict",
+          "unavailable",
+          "internal"
+        ],
+        "type": "string"
+      },
+      "GetIssue": {
+        "description": "Body of `issue.get`.",
+        "properties": {
+          "id": {
+            "description": "Identifier of the issue to retrieve.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "Issue": {
+        "description": "The fields used by the app from a beads v1.4.0 issue record.",
+        "properties": {
+          "assignee": {
+            "description": "Current assignee, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "description": "Imported and locally added comments.",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "Creation timestamp.",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Identity that created the issue, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dependencies": {
+            "description": "Dependencies declared by this issue.",
+            "items": {
+              "$ref": "#/components/schemas/Dependency"
+            },
+            "type": "array"
+          },
+          "description": {
+            "description": "Detailed issue text, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Stable identifier from the Beads export.",
+            "type": "string"
+          },
+          "issue_type": {
+            "description": "Beads issue type, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Labels attached to the issue.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owner": {
+            "description": "Issue owner, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "description": "Numeric priority from Beads.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Current issue status, when present.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "Short issue title.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "Last update timestamp.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "priority",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "IssueDetail": {
+        "description": "Issue with dependency details and local comments.",
+        "properties": {
+          "incoming_dependencies": {
+            "description": "Dependencies declared by other issues that reference this issue.",
+            "items": {
+              "$ref": "#/components/schemas/Dependency"
+            },
+            "type": "array"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/Issue",
+            "description": "The issue, its outgoing dependencies, and its comments."
+          }
+        },
+        "required": [
+          "issue",
+          "incoming_dependencies"
+        ],
+        "type": "object"
+      },
+      "IssueFilter": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Paging",
+            "description": "Page size and cursor for the issue list."
+          },
+          {
+            "properties": {
+              "assignee": {
+                "description": "Match this assignee identity.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "description": "Match issues carrying this label.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "priority": {
+                "description": "Match this numeric priority.",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "Match this issue status exactly.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "List issues with optional filters and a page cursor."
+      },
+      "IssuePage": {
+        "description": "One page of issues ordered by their identifier.",
+        "properties": {
+          "items": {
+            "description": "Issues on this page in identifier order.",
+            "items": {
+              "$ref": "#/components/schemas/IssueSummary"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass this cursor to get the next page. Null marks the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "IssueSummary": {
+        "description": "Issue entry returned in a list or search result.",
+        "properties": {
+          "assignee": {
+            "description": "Current assignee, or null when unassigned.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Stable identifier from the Beads export.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "Labels attached to the issue.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priority": {
+            "description": "Numeric priority from Beads.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Current status, or null when the export omits it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "Short issue title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "priority",
+          "labels"
+        ],
+        "type": "object"
+      },
+      "OpError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ErrorKind"
+          },
+          "message": {
+            "type": "string"
+          },
+          "suggested_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "code",
+          "message",
+          "details",
+          "suggested_action"
+        ],
+        "type": "object"
+      },
+      "Paging": {
+        "description": "List open issues with no open blocking dependency.",
+        "properties": {
+          "cursor": {
+            "description": "Cursor returned by the preceding page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "Maximum number of issues in this page. Defaults to 50.",
+            "format": "int32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ReadyBody": {
+        "properties": {
+          "status": {
+            "description": "Whether the configured stores can answer queries.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "SearchIssues": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Paging",
+            "description": "Page size and cursor for search results."
+          },
+          {
+            "properties": {
+              "text": {
+                "description": "Text to find in the issue title or description.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Search issue titles and descriptions and return a page."
+      }
+    }
+  },
+  "info": {
+    "title": "bd-example",
+    "version": "0.1.1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/ops/issue.comment.add": {
+      "post": {
+        "description": "Add a comment to the example's local issue store.",
+        "operationId": "issue.comment.add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddComment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Comment"
+                }
+              }
+            },
+            "description": "Operation envelope"
+          }
+        },
+        "summary": "Add a comment to the example's local issue store."
+      }
+    },
+    "/ops/issue.get": {
+      "post": {
+        "description": "Body of `issue.get`.",
+        "operationId": "issue.get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_IssueDetail"
+                }
+              }
+            },
+            "description": "Operation envelope"
+          }
+        },
+        "summary": "Body of `issue.get`."
+      }
+    },
+    "/ops/issue.list": {
+      "post": {
+        "description": "List issues with optional filters and a page cursor.",
+        "operationId": "issue.list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueFilter"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_IssuePage"
+                }
+              }
+            },
+            "description": "Operation envelope"
+          }
+        },
+        "summary": "List issues with optional filters and a page cursor."
+      }
+    },
+    "/ops/issue.ready": {
+      "post": {
+        "description": "List open issues with no open blocking dependency.",
+        "operationId": "issue.ready",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Paging"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_IssuePage"
+                }
+              }
+            },
+            "description": "Operation envelope"
+          }
+        },
+        "summary": "List open issues with no open blocking dependency."
+      }
+    },
+    "/ops/issue.search": {
+      "post": {
+        "description": "Search issue titles and descriptions and return a page.",
+        "operationId": "issue.search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchIssues"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_IssuePage"
+                }
+              }
+            },
+            "description": "Operation envelope"
+          }
+        },
+        "summary": "Search issue titles and descriptions and return a page."
+      }
+    },
+    "/ready": {
+      "get": {
+        "description": "Probes the configured stores. This diagnostic has no MCP tool or CLI command.",
+        "operationId": "ready_route",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ReadyBody_ReadyBody"
+                }
+              }
+            },
+            "description": "Stores are reachable"
+          }
+        },
+        "summary": "Probes store readiness. This is a diagnostic route, without an MCP tool or CLI command.",
+        "tags": []
+      }
+    }
+  }
+}

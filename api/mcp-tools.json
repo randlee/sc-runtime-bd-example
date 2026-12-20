@@ -1,0 +1,173 @@
+[
+  {
+    "description": "Add a comment to the example's local issue store.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Add a comment to the example's local issue store.",
+      "properties": {
+        "author": {
+          "description": "Identity to attribute the local comment to.",
+          "type": "string"
+        },
+        "issue_id": {
+          "description": "Identifier of the issue to comment on.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Comment text to store locally.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issue_id",
+        "author",
+        "text"
+      ],
+      "title": "AddComment",
+      "type": "object"
+    },
+    "name": "issue_comment_add"
+  },
+  {
+    "description": "Body of `issue.get`.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Body of `issue.get`.",
+      "properties": {
+        "id": {
+          "description": "Identifier of the issue to retrieve.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "GetIssue",
+      "type": "object"
+    },
+    "name": "issue_get"
+  },
+  {
+    "description": "List issues with optional filters and a page cursor.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "List issues with optional filters and a page cursor.",
+      "properties": {
+        "assignee": {
+          "description": "Match this assignee identity.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursor": {
+          "description": "Cursor returned by the preceding page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Match issues carrying this label.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Maximum number of issues in this page. Defaults to 50.",
+          "format": "uint16",
+          "maximum": 200,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "priority": {
+          "description": "Match this numeric priority.",
+          "format": "int32",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "Match this issue status exactly.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "IssueFilter",
+      "type": "object"
+    },
+    "name": "issue_list"
+  },
+  {
+    "description": "List open issues with no open blocking dependency.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "List open issues with no open blocking dependency.",
+      "properties": {
+        "cursor": {
+          "description": "Cursor returned by the preceding page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Maximum number of issues in this page. Defaults to 50.",
+          "format": "uint16",
+          "maximum": 200,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "title": "Paging",
+      "type": "object"
+    },
+    "name": "issue_ready"
+  },
+  {
+    "description": "Search issue titles and descriptions and return a page.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Search issue titles and descriptions and return a page.",
+      "properties": {
+        "cursor": {
+          "description": "Cursor returned by the preceding page.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Maximum number of issues in this page. Defaults to 50.",
+          "format": "uint16",
+          "maximum": 200,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Text to find in the issue title or description.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "SearchIssues",
+      "type": "object"
+    },
+    "name": "issue_search"
+  }
+]
