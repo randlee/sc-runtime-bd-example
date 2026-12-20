@@ -1,21 +1,14 @@
 {
-
   "database": "issues.sqlite",
-
-
   "ui_dir": "../ui/dist",
   "endpoint": "tcp:127.0.0.1:3000",
-  "allowed_hosts": ["localhost", "127.0.0.1", "[::1]"],
-
+  "allowed_hosts": [
+    "localhost",
+    "127.0.0.1",
+    "[::1]"
+  ],
   "logging": {
     "enableConsoleSink": true,
     "enableFileSink": true
-  },
-  "cron": {
-    "max_schedule_rows": 10,
-    "log_level": "all",
-    "environment": {
-      "allow_process": ["PATH", "HOME"]
-    }
   }
 }

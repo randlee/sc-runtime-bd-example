@@ -1,6 +1,5 @@
 //! REST, MCP, and CLI against one fixture. This file is omitted when mcp is off.
 
-use cli::APP_NAME;
 use sc_runtime::testing::DaemonFixture;
 use sc_runtime::{Daemon, DaemonConfig};
 use sc_transport::AppName;

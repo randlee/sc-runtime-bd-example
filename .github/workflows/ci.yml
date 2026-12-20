@@ -75,9 +75,6 @@ jobs:
             --no-default-features --features mcp,ui-desktop --test parity --test bridge_parity
 
 
-      - name: Install tbls
-        run: just tbls-install
-
       - name: Setup
         run: just setup
 

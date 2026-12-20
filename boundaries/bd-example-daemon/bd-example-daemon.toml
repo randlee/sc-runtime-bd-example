@@ -13,7 +13,7 @@ constructor = "none"
 [composition]
 roots = ["instance_root"]
 [dependencies]
-allowed_dependencies = ["bd-example-api-types", "bd-example-issues", "bd-example-service", "bd-example-store-sqlite"]
+allowed_dependencies = ["bd-example-api-types", "bd-example-issues"]
 allowed_dependents = ["bd-example-cli", "bd-example-desktop"]
 forbidden_edges = []
 [references]

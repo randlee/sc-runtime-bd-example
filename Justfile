@@ -9,7 +9,6 @@ python := if os_family() == "windows" { "python" } else { "python3" }
 default: lint
 
 setup:
-    just tbls-install
     {{python}} .sc-lint/bootstrap.py setup --config sc-lint.toml
     just ui-install
     just build-view
@@ -86,35 +85,6 @@ build-view:
 # api
 
 
-# Install the pinned tbls release, checking the archive before extraction.
-tbls-install:
-    python3 tools/tbls-install.py
-
-# Bless and check snapshots through the same migrated-store tests.
-schema-bless: (_schema-run "bless")
-
-schema-check: (_schema-run "check")
-
-[private]
-_schema-run mode:
-    #!/usr/bin/env python3
-    import os, subprocess, tomllib
-    from pathlib import Path
-    engines = [name for name in ("sqlite", "postgres", "mysql") if Path(f"crates/store-{name}/Cargo.toml").is_file()]
-    if engines:
-        env = os.environ.copy()
-        env.setdefault("SC_TBLS", str(Path("tools/bin/tbls").resolve()))
-        if not Path(env["SC_TBLS"]).is_file():
-            raise SystemExit("TBLS.MISSING: run just tbls-install or set SC_TBLS")
-        for engine in engines:
-            if engine != "sqlite":
-                key = f"{engine.upper()}_DATABASE_URL"
-                if not env.get(key):
-                    raise SystemExit(f"SCHEMA.DATABASE_URL_MISSING: {key}")
-                env[f"REQUIRE_{engine.upper()}"] = "1"
-        env["SC_SCHEMA_MODE"] = "{{mode}}"
-        packages = []
-        for engine in engines:
-            manifest = tomllib.loads(Path(f"crates/store-{engine}/Cargo.toml").read_text())
-            packages.extend(["-p", manifest["package"]["name"]])
-        subprocess.run(["cargo", "test", *packages, "membership_matches_migrated_schema", "--", "--nocapture", "--test-threads=1"], env=env, check=True)
+# Verify the example's committed issue data against the pinned Beads schema.
+schema-check:
+    cargo test -p bd-example-issues --test operations schema_matches_fixture -- --exact

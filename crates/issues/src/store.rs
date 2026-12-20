@@ -296,3 +296,41 @@ impl IssueStore {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn sqlite_snapshot_and_local_comments_survive_database_reopen() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("issues.sqlite");
+        let issue_id = "run-phase-j.9.2";
+        let fixture = include_str!("../../../fixtures/issues.jsonl");
+        let store = IssueStore::open(&path).await.unwrap();
+        assert_eq!(
+            store.import(fixture).await.unwrap(),
+            fixture.lines().count()
+        );
+        let added = store
+            .add_comment(AddComment {
+                issue_id: issue_id.into(),
+                author: "user-1".into(),
+                text: "Keep this across daemon restarts.".into(),
+            })
+            .await
+            .unwrap();
+        drop(store);
+
+        let reopened = IssueStore::open(&path).await.unwrap();
+        let original = reopened.get(issue_id).await.unwrap();
+        assert_eq!(original.issue.id, issue_id);
+        assert_eq!(original.issue.comments.last(), Some(&added));
+        assert_eq!(
+            reopened.import(fixture).await.unwrap(),
+            fixture.lines().count()
+        );
+        let refreshed = reopened.get(issue_id).await.unwrap();
+        assert_eq!(refreshed, original);
+    }
+}

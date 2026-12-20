@@ -4,7 +4,7 @@ use api_types::issues::{
     AddComment, GetIssue, ISSUE_COMMENT_ADD, ISSUE_GET, ISSUE_LIST, ISSUE_READY, ISSUE_SEARCH,
     IssueFilter, Paging, SearchIssues,
 };
-use bd_example_issues::{IssueStore, IssueStoreError};
+use bd_example_issues::IssueStore;
 use sc_command::{Built, ErrorKind, OpError, Ops, Surfaces};
 use serde_json::{Value, json};
 
@@ -54,7 +54,9 @@ macro_rules! bind {
                         "the operation was built for API description only",
                     )
                 })?;
-                ($handler)(store, request).await.map_err(issue_error)
+                ($handler)(store, request)
+                    .await
+                    .map_err(crate::agent_error::issue_error)
             }
         }
     }};
@@ -112,20 +114,6 @@ fn registrations(store: Option<IssueStore>) -> Result<Built<crate::Server>, OpEr
         built
     };
     Ok(built)
-}
-
-pub(crate) fn issue_error(error: IssueStoreError) -> OpError {
-    match error {
-        IssueStoreError::InvalidLimit => api_types::input_error(&error.to_string()),
-        IssueStoreError::NotFound(_) => {
-            OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", error.to_string())
-        }
-        _ => OpError::from_code(
-            ErrorKind::Internal,
-            "ISSUE.STORE_FAILED",
-            "the local issue store could not complete the operation",
-        ),
-    }
 }
 
 #[cfg(test)]

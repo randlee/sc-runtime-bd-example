@@ -331,21 +331,4 @@ mod startup_tests {
         );
         assert!(!root.path().join("not-created").exists());
     }
-
-    #[cfg(feature = "cron")]
-    #[test]
-    fn cron_failure_preserves_the_primary_and_has_recovery() {
-        let primary = "RUNTIME.BIND_FAILED occupied — choose another endpoint".to_owned();
-        let worker = "CRON.WORKER_FAILED worker failed — inspect the cron worker failure and restart the daemon";
-        assert_eq!(
-            super::finish_cron(Err(primary.clone()), Some("worker failed".into())),
-            Err(format!("{primary}; {worker}"))
-        );
-        assert_eq!(
-            super::finish_cron(Ok(()), Some("worker failed".into())),
-            Err(worker.into())
-        );
-        assert_eq!(super::finish_cron(Err(primary.clone()), None), Err(primary));
-        assert_eq!(super::finish_cron(Ok(()), None), Ok(()));
-    }
 }

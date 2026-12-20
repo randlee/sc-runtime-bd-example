@@ -1,7 +1,7 @@
-//! HTTP adapters for the widget service.
+//! HTTP adapters for the Beads issue service.
 //!
 //! `/health` is mounted by sc-runtime and reports process liveness. It does
-//! not check the widget database. `GET /ready` probes the configured stores.
+//! not check the SQLite issue database. `GET /ready` probes the configured stores.
 
 #[cfg(feature = "mcp")]
 pub mod mcp;
@@ -15,8 +15,6 @@ pub const MCP_ENABLED: bool = cfg!(feature = "mcp");
 pub mod agent_error;
 pub mod composition;
 pub use composition::{endpoint, start};
-#[cfg(feature = "cron")]
-pub mod cron;
 pub mod observability;
 pub mod ops;
 pub mod routes;
@@ -47,15 +45,6 @@ pub fn instance_root(config: &AppConfig, app: &AppName) -> Result<PathBuf, Trans
         return Ok(root.clone());
     }
     sc_transport::instance_root(app)
-}
-
-/// Maps a service store-open error into [`sc_runtime::RuntimeErrorKind::StoresFailed`].
-///
-/// `service` does not depend on `sc-runtime`. The daemon stores closure is the
-/// one place that performs this mapping.
-#[must_use]
-pub fn map_store_open(err: service::StoreOpenError) -> sc_runtime::RuntimeError {
-    sc_runtime::RuntimeError::stores_failed(err.code, err.cause, err.recovery, Some(err.detail))
 }
 
 include!("open/sqlite/sqlite.rs");

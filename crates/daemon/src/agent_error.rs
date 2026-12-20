@@ -1,5 +1,22 @@
 //! Stable agent-facing process failures and shutdown result precedence.
 
+use bd_example_issues::IssueStoreError;
+use sc_command::{ErrorKind, OpError};
+
+pub(crate) fn issue_error(error: IssueStoreError) -> OpError {
+    match error {
+        IssueStoreError::InvalidLimit => api_types::input_error(&error.to_string()),
+        IssueStoreError::NotFound(_) => {
+            OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", error.to_string())
+        }
+        _ => OpError::from_code(
+            ErrorKind::Internal,
+            "ISSUE.STORE_FAILED",
+            "the local issue store could not complete the operation",
+        ),
+    }
+}
+
 /// Formats a secret-free cause with its stable code and recovery.
 #[must_use]
 pub fn format_agent_error(code: &str, cause: impl std::fmt::Display, recovery: &str) -> String {

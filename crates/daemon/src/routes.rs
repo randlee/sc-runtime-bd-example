@@ -43,6 +43,6 @@ async fn ready_route(State(stores): State<IssueStore>) -> Envelope<ReadyBody> {
             .check_ready()
             .await
             .map(|()| ReadyBody { status: "ready" })
-            .map_err(crate::ops::issue_error),
+            .map_err(crate::agent_error::issue_error),
     )
 }

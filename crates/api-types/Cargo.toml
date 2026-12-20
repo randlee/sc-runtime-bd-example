@@ -18,7 +18,7 @@ schema = ["dep:schemars", "dep:utoipa", "bd-example-issue-types/schema"]
 cli = ["dep:clap", "bd-example-issue-types/cli"]
 
 [dependencies]
-bd-example-issue-types = { path = "../issue-types" }
+bd-example-issue-types = { path = "../issue-types", version = "0.1.1" }
 serde.workspace = true
 serde_json.workspace = true
 sc-command.workspace = true
