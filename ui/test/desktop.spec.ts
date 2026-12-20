@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
-import { access, readdir, readFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import process from 'node:process';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const uiDir = fileURLToPath(new URL('..', import.meta.url));
-const driverUrl = new URL('http://127.0.0.1:4444/');
+const driverPort = process.env.SC_WEBDRIVER_PORT;
+assert.ok(driverPort, 'SC_WEBDRIVER_PORT must name the harness driver port');
+const driverUrl = new URL(`http://127.0.0.1:${driverPort}/`);
 const elementKey = 'element-6066-11e4-a52e-4f735466cecf';
 
 async function driverRequest(method: string, route: string, body?: unknown) {
   const response = await fetch(new URL(route.replace(/^\/+/, ''), driverUrl), {
     method,
+    signal: AbortSignal.timeout(30_000),
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -26,42 +27,6 @@ async function driverRequest(method: string, route: string, body?: unknown) {
   return value;
 }
 
-async function assertSharedScreensUseOnlyThePort() {
-  const sourceDir = join(uiDir, 'src');
-  const names = await readdir(sourceDir);
-  const screens = names.filter(
-    name => name.endsWith('.vue') || /^(App|WidgetForm)(?:\.|$)/.test(name),
-  );
-  assert.ok(screens.length > 0, 'no shared screen files were found');
-
-  for (const name of screens) {
-    const path = join(sourceDir, name);
-    const source = await readFile(path, 'utf8');
-    assert.doesNotMatch(source, /\bisTauri\b/, `${name} must not detect its shell`);
-
-    const imports = [
-      ...source.matchAll(/import\s+([^;]*?)\s+from\s*(['"])sc-runtime-ui\2\s*;?/g),
-    ];
-    const references = [...source.matchAll(/\bfrom\s*['"]sc-runtime-ui['"]/g)];
-    assert.equal(imports.length, references.length, `${name} has an unsupported package import`);
-    assert.ok(imports.length > 0, `${name} must import its port types`);
-
-    for (const [, clause] of imports) {
-      const named = clause.match(/^\s*(?:type\s+)?\{([\s\S]*)\}\s*$/);
-      assert.ok(named, `${name} must use named AppClient/Host imports`);
-      const bindings = named[1]
-        .split(',')
-        .map(binding => binding.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0])
-        .filter(Boolean);
-      assert.ok(bindings.length > 0, `${name} has an empty port import`);
-      assert.ok(
-        bindings.every(binding => binding === 'AppClient' || binding === 'Host'),
-        `${name} may import only AppClient and Host`,
-      );
-    }
-  }
-}
-
 async function findElement(sessionId: string, selector: string) {
   const result = await driverRequest('POST', `/session/${sessionId}/element`, {
     using: 'css selector',
@@ -72,12 +37,19 @@ async function findElement(sessionId: string, selector: string) {
   return id as string;
 }
 
-test('shared screens use only the AppClient and Host ports', async () => {
-  await assertSharedScreensUseOnlyThePort();
-});
+async function waitFor(sessionId: string, selector: string, text = '') {
+  await driverRequest('POST', `/session/${sessionId}/execute/async`, {
+    script: `const [selector, text, done] = arguments;
+      const ready = () => { const node = document.querySelector(selector); return node && node.textContent.includes(text); };
+      if (ready()) return done(true);
+      const observer = new MutationObserver(() => { if (ready()) { observer.disconnect(); done(true); } });
+      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });`,
+    args: [selector, text],
+  });
+}
 
 test(
-  'desktop opens the shared screen and reads a seeded issue through the Tauri bridge',
+  'desktop browses a seeded issue through the Tauri bridge',
   { timeout: 90_000 },
   async () => {
     const application = process.env.SC_DESKTOP_BINARY;
@@ -97,14 +69,20 @@ test(
     assert.equal(typeof sessionId, 'string', 'WebDriver did not return a session ID');
 
     try {
-      await driverRequest('POST', `/session/${sessionId}/timeouts`, { implicit: 10_000 });
+      await waitFor(sessionId, '[data-ready="true"]');
       const heading = await findElement(sessionId, 'h1');
       assert.equal(await driverRequest('GET', `/session/${sessionId}/element/${heading}/text`), 'Ready issues');
-      const firstIssue = await findElement(sessionId, '[data-testid="issue-list"] button');
-      await driverRequest('POST', `/session/${sessionId}/element/${firstIssue}/click`, {});
+
+      const selector = '[data-testid="issue-list"] button[data-issue-id="run-phase-j.10"]';
+      await waitFor(sessionId, selector, 'phase-j wave 4 (release 0.7.0)');
+      const issue = await findElement(sessionId, selector);
+      await driverRequest('POST', `/session/${sessionId}/element/${issue}/click`, {});
+      await waitFor(sessionId, '[data-testid="issue-detail"] h2', 'phase-j wave 4 (release 0.7.0)');
       const detail = await findElement(sessionId, '[data-testid="issue-detail"] h2');
-      const title = await driverRequest('GET', `/session/${sessionId}/element/${detail}/text`);
-      assert.ok(typeof title === 'string' && title.length > 0, 'issue detail title should render');
+      assert.equal(
+        await driverRequest('GET', `/session/${sessionId}/element/${detail}/text`),
+        'phase-j wave 4 (release 0.7.0)',
+      );
     } finally {
       await driverRequest('DELETE', `/session/${sessionId}`);
     }

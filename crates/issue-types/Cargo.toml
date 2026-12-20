@@ -1,0 +1,20 @@
+[package]
+name = "bd-example-issue-types"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = []
+cli = ["dep:clap", "dep:serde_json"]
+schema = ["dep:schemars", "dep:utoipa"]
+
+[dependencies]
+clap = { version = "4", features = ["derive"], optional = true }
+schemars = { version = "1", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+utoipa = { version = "=6.0.0", optional = true }
+
+[dev-dependencies]
+serde_json = "1"

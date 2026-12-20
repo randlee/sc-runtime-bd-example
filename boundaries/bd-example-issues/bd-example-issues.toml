@@ -1,0 +1,25 @@
+boundary_id = "BOUNDARY-bd-example-issues"
+owner_package = "bd-example-issues"
+owner_crate_path = "bd_example_issues"
+name = "bd-example-issues"
+[public]
+facade = "bd_example_issues::IssueStore"
+[implementation]
+type = "marker"
+module = "bd_example_issues"
+visibility = "public"
+constructor = "none"
+[composition]
+roots = ["IssueStore"]
+[dependencies]
+allowed_dependencies = ["bd-example-issue-types"]
+allowed_dependents = ["bd-example-cli", "bd-example-daemon"]
+forbidden_edges = []
+[references]
+scope = "outside_owner_crate"
+forbidden = []
+[testing]
+allowed_test_double_paths = []
+forbidden_test_bypasses = []
+[status]
+state = "concrete_landed"

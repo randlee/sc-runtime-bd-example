@@ -2,15 +2,11 @@
 import { onMounted, ref } from 'vue';
 import type { AppClient } from 'sc-runtime-ui';
 
-type IssueSummary = {
-  id: string;
-  title: string;
-  priority: number;
-  status: string | null;
-  assignee: string | null;
-  labels: string[];
-};
-type ReadyPage = { items: IssueSummary[]; next_cursor: string | null };
+import type { components } from './api/types';
+
+type IssueSummary = components['schemas']['IssueSummary'];
+type ReadyPage = components['schemas']['IssuePage'];
+type Paging = components['schemas']['Paging'];
 
 const props = defineProps<{ client: AppClient }>();
 const emit = defineEmits<{ select: [id: string] }>();
@@ -24,7 +20,7 @@ async function load(cursor?: string) {
   loading.value = true;
   error.value = '';
   try {
-    const result = await props.client.call<{ limit?: number; cursor?: string }, ReadyPage>(
+    const result = await props.client.call<Paging, ReadyPage>(
       'issue.ready',
       cursor ? { limit: 50, cursor } : { limit: 50 },
     );
@@ -33,7 +29,7 @@ async function load(cursor?: string) {
       return;
     }
     items.value = cursor ? [...items.value, ...result.data.items] : result.data.items;
-    nextCursor.value = result.data.next_cursor;
+    nextCursor.value = result.data.next_cursor ?? null;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : 'Could not load ready issues.';
   } finally {
@@ -52,7 +48,7 @@ onMounted(() => load());
     <p v-if="!loading && !error && items.length === 0" data-testid="empty">No ready issues.</p>
     <ul data-testid="issue-list">
       <li v-for="issue in items" :key="issue.id">
-        <button type="button" @click="emit('select', issue.id)">
+        <button type="button" :data-issue-id="issue.id" @click="emit('select', issue.id)">
           <span>{{ issue.id }}</span> — {{ issue.title }}
         </button>
         <span>Priority {{ issue.priority }}</span>

@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use bd_example_issue_types::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -51,7 +52,7 @@ pub enum IssueStoreError {
     Json(#[from] serde_json::Error),
     #[error("unsupported beads export schema version {0}")]
     ExportVersion(u32),
-    #[error("page limit must be between 1 and 200")]
+    #[error("page limit must be between 1 and {MAX_PAGE_SIZE}")]
     InvalidLimit,
     #[error("issue {0} was not found")]
     NotFound(String),
@@ -84,6 +85,14 @@ impl IssueStore {
             .await?;
         sqlx::raw_sql(SCHEMA).execute(&pool).await?;
         Ok(Self { pool })
+    }
+
+    /// Checks that the issue table can be read, including when it is empty.
+    pub async fn check_ready(&self) -> Result<(), IssueStoreError> {
+        sqlx::query_scalar::<_, String>("SELECT id FROM issues LIMIT 1")
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Replaces the imported snapshot atomically. Local comments survive refreshes.
@@ -174,8 +183,8 @@ impl IssueStore {
         search: Option<&str>,
         ready: bool,
     ) -> Result<IssuePage, IssueStoreError> {
-        let limit = filter.paging.limit.unwrap_or(50);
-        if !(1..=200).contains(&limit) {
+        let limit = filter.paging.limit.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_PAGE_SIZE).contains(&limit) {
             return Err(IssueStoreError::InvalidLimit);
         }
         let records: Vec<String> = sqlx::query_scalar(

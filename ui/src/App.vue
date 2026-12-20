@@ -9,7 +9,7 @@ const selectedId = ref<string>();
 </script>
 
 <template>
-  <main>
+  <main data-ready="true">
     <h1>Ready issues</h1>
     <div class="browser">
       <IssueReadyList :client="client" @select="selectedId = $event" />

@@ -2,32 +2,10 @@
 import { ref, watch } from 'vue';
 import type { AppClient } from 'sc-runtime-ui';
 
-type Dependency = {
-  issue_id: string;
-  depends_on_id: string;
-  type: string;
-  created_at: string;
-  created_by?: string | null;
-  metadata?: string | null;
-  thread_id?: string | null;
-};
-type Issue = {
-  id: string;
-  title: string;
-  priority: number;
-  created_at: string;
-  updated_at: string;
-  description?: string;
-  status?: string;
-  issue_type?: string;
-  assignee?: string;
-  owner?: string;
-  created_by?: string;
-  labels: string[];
-  dependencies: Dependency[];
-  comments: { id: string; author: string; text: string; created_at: string }[];
-};
-type IssueDetailResponse = { issue: Issue; incoming_dependencies: Dependency[] };
+import type { components } from './api/types';
+
+type IssueDetailResponse = components['schemas']['IssueDetail'];
+type GetIssue = components['schemas']['GetIssue'];
 
 const props = defineProps<{ client: AppClient; id: string }>();
 const detail = ref<IssueDetailResponse>();
@@ -43,7 +21,7 @@ watch(
     error.value = '';
     detail.value = undefined;
     try {
-      const result = await props.client.call<{ id: string }, IssueDetailResponse>('issue.get', { id });
+      const result = await props.client.call<GetIssue, IssueDetailResponse>('issue.get', { id });
       if (request !== requestNumber) return;
       if (result.ok) detail.value = result.data;
       else error.value = result.error.message;
