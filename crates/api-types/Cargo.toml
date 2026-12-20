@@ -1,0 +1,26 @@
+[package]
+name = "bd-example-api-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "api_types"
+
+[features]
+default = []
+schema = ["dep:schemars", "dep:utoipa"]
+cli = ["dep:clap"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sc-command.workspace = true
+clap = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }

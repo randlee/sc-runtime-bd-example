@@ -1,0 +1,18 @@
+{
+  "template": {
+    "repository": "https://github.com/randlee/sc-runtime",
+    "path": "template",
+    "revision": "5aa6a995c9f450d5b23fbf70599c48114286ec4f",
+    "dependency_mode": "registry"
+  },
+  "answers": {
+    "project_name": "bd-example",
+    "db": "sqlite",
+    "mcp": true,
+    "cron": false,
+    "ui": "web-desktop",
+    "mcp_app": true,
+    "licence": "MIT",
+    "port": "3000"
+  }
+}

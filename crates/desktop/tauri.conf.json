@@ -1,0 +1,19 @@
+{
+  "productName": "bd-example",
+  "identifier": "app.bd-example",
+  "build": {
+    "frontendDist": "../../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "bd-example",
+        "width": 1024,
+        "height": 768,
+        "url": "desktop.html",
+        "create": false
+      }
+    ]
+  }
+}
