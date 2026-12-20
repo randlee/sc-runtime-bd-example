@@ -14,10 +14,11 @@ name = "api_types"
 
 [features]
 default = []
-schema = ["dep:schemars", "dep:utoipa"]
-cli = ["dep:clap"]
+schema = ["dep:schemars", "dep:utoipa", "bd-example-issue-types/schema"]
+cli = ["dep:clap", "bd-example-issue-types/cli"]
 
 [dependencies]
+bd-example-issue-types = { path = "../issue-types" }
 serde.workspace = true
 serde_json.workspace = true
 sc-command.workspace = true

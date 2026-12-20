@@ -1,10 +1,12 @@
-//! The generated application's operation registration.
+//! Registers the issue operations once for the native HTTP and MCP routers.
 
-#[cfg(feature = "general-db")]
-use api_types::DeleteRow;
+use api_types::issues::{
+    AddComment, GetIssue, ISSUE_COMMENT_ADD, ISSUE_GET, ISSUE_LIST, ISSUE_READY, ISSUE_SEARCH,
+    IssueFilter, Paging, SearchIssues,
+};
+use bd_example_issues::{IssueStore, IssueStoreError};
 use sc_command::{Built, ErrorKind, OpError, Ops, Surfaces};
 use serde_json::{Value, json};
-use service::Stores;
 
 const fn surfaces() -> Surfaces {
     if crate::MCP_ENABLED {
@@ -14,32 +16,14 @@ const fn surfaces() -> Surfaces {
     }
 }
 
-/// Registers each enabled operation once and returns the native HTTP and MCP routers.
-///
-/// # Errors
-///
-/// Returns an operation error if the registration names conflict.
-pub fn build(
-    stores: Stores,
-    #[cfg(feature = "cron")] cron: Option<crate::cron::Scheduler>,
-) -> Result<Built<crate::Server>, OpError> {
-    registrations(
-        Binding::Live(stores),
-        #[cfg(feature = "cron")]
-        cron.map(Binding::Live),
-    )
+/// Registers live issue operations.
+pub fn build(store: IssueStore) -> Result<Built<crate::Server>, OpError> {
+    registrations(Some(store))
 }
 
-/// Describes the enabled HTTP routes and MCP tools without opening stores.
-///
-/// # Errors
-/// Returns an operation error if the registration names conflict.
+/// Describes issue routes and tools without opening the database.
 pub fn describe() -> Result<(utoipa::openapi::OpenApi, Vec<Value>), OpError> {
-    let built = registrations(
-        Binding::Describe,
-        #[cfg(feature = "cron")]
-        Some(Binding::Describe),
-    )?;
+    let built = registrations(None)?;
     let mut openapi = built.http.get_openapi().clone();
     openapi.merge(crate::routes::ready_openapi());
     let mut tools = built.tools.list_all();
@@ -57,73 +41,63 @@ pub fn describe() -> Result<(utoipa::openapi::OpenApi, Vec<Value>), OpError> {
     Ok((openapi, tools))
 }
 
-#[derive(Clone)]
-pub(crate) enum Binding<T> {
-    Live(T),
-    Describe,
-}
-
 macro_rules! bind {
-    ($binding:expr, $handler:expr) => {
-        ({
-            let binding = $binding.clone();
-            move |request| {
-                let binding = binding.clone();
-                async move {
-                    let Binding::Live(state) = binding else {
-                        return Err(OpError::from_code(
-                            ErrorKind::Internal,
-                            "OPS.BINDING_MISSING",
-                            "the operation was built for API description only",
-                        ));
-                    };
-                    ($handler)(state, request).await
-                }
+    ($store:expr, $handler:expr) => {{
+        let store = $store.clone();
+        move |request| {
+            let store = store.clone();
+            async move {
+                let store = store.ok_or_else(|| {
+                    OpError::from_code(
+                        ErrorKind::Internal,
+                        "OPS.BINDING_MISSING",
+                        "the operation was built for API description only",
+                    )
+                })?;
+                ($handler)(store, request).await.map_err(issue_error)
             }
-        })
-    };
+        }
+    }};
 }
 
-fn registrations(
-    stores: Binding<Stores>,
-    #[cfg(feature = "cron")] cron: Option<Binding<crate::cron::Scheduler>>,
-) -> Result<Built<crate::Server>, OpError> {
+fn registrations(store: Option<IssueStore>) -> Result<Built<crate::Server>, OpError> {
     let mut ops = Ops::new();
     ops.add(
-        api_types::WIDGET_CREATE,
+        ISSUE_LIST,
         surfaces(),
-        bind!(stores, async |store: Stores, request| {
-            service::create_widget(&store, request).await
+        bind!(store, async |store: IssueStore, request: IssueFilter| {
+            store.list(request).await
+        }),
+    )
+    .add(
+        ISSUE_GET,
+        surfaces(),
+        bind!(store, async |store: IssueStore, request: GetIssue| {
+            store.get(&request.id).await
+        }),
+    )
+    .add(
+        ISSUE_READY,
+        surfaces(),
+        bind!(store, async |store: IssueStore, request: Paging| {
+            store.ready(request).await
+        }),
+    )
+    .add(
+        ISSUE_SEARCH,
+        surfaces(),
+        bind!(store, async |store: IssueStore, request: SearchIssues| {
+            store.search(request).await
+        }),
+    )
+    .add(
+        ISSUE_COMMENT_ADD,
+        surfaces(),
+        bind!(store, async |store: IssueStore, request: AddComment| {
+            store.add_comment(request).await
         }),
     );
-    ops.add(
-        api_types::WIDGET_GET,
-        surfaces(),
-        bind!(stores, async |store: Stores, request| {
-            service::get_widget(&store, request).await.map(Some)
-        }),
-    );
-    #[cfg(feature = "general-db")]
-    {
-        ops.add(
-            api_types::WIDGET_DELETE,
-            surfaces(),
-            bind!(stores, async |store: Stores, request| {
-                service::delete_widget(&store, request).await
-            }),
-        );
-        ops.add(
-            api_types::DELETE_ROW,
-            surfaces(),
-            bind!(stores, async |store: Stores, request: DeleteRow| {
-                service::delete_row(&store, &request.table, &request.id).await
-            }),
-        );
-    }
-    #[cfg(feature = "cron")]
-    if let Some(scheduler) = cron {
-        register_cron(&mut ops, scheduler);
-    }
+
     let built = ops.build()?;
     #[cfg(feature = "mcp-app")]
     let built = {
@@ -131,7 +105,7 @@ fn registrations(
         if let Some(route) = built
             .tools
             .map
-            .get_mut(sc_command::tool_name(&api_types::WIDGET_GET).as_str())
+            .get_mut(sc_command::tool_name(&ISSUE_READY).as_str())
         {
             route.attr.meta = Some(sc_command::mcp_app::tool_meta(&crate::view::view_uri()));
         }
@@ -140,37 +114,37 @@ fn registrations(
     Ok(built)
 }
 
-#[cfg(feature = "cron")]
-pub(crate) fn register_cron(
-    ops: &mut Ops<crate::Server>,
-    scheduler: Binding<crate::cron::Scheduler>,
-) {
-    use crate::cron;
-    use api_types::{CRON_ADD, CRON_DISABLE, CRON_ENABLE, CRON_LIST, CRON_REMOVE, CRON_TRIGGER};
-
-    ops.add(CRON_ADD, surfaces(), bind!(scheduler, cron::add))
-        .add(CRON_LIST, surfaces(), bind!(scheduler, cron::list))
-        .add(CRON_REMOVE, surfaces(), bind!(scheduler, cron::remove))
-        .add(CRON_ENABLE, surfaces(), bind!(scheduler, cron::enable))
-        .add(CRON_DISABLE, surfaces(), bind!(scheduler, cron::disable))
-        .add(CRON_TRIGGER, surfaces(), bind!(scheduler, cron::trigger));
+pub(crate) fn issue_error(error: IssueStoreError) -> OpError {
+    match error {
+        IssueStoreError::InvalidLimit => api_types::input_error(&error.to_string()),
+        IssueStoreError::NotFound(_) => {
+            OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", error.to_string())
+        }
+        _ => OpError::from_code(
+            ErrorKind::Internal,
+            "ISSUE.STORE_FAILED",
+            "the local issue store could not complete the operation",
+        ),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn ops_build_succeeds() {
-        super::describe().expect("all enabled operations register together");
-    }
-}
-
-#[cfg(all(test, not(feature = "general-db")))]
-#[test]
-fn openapi_paths_omit_general_delete() {
-    let (openapi, _) = describe().expect("operation registration");
-    assert!(!openapi.paths.paths.is_empty());
-    for name in [api_types::WIDGET_DELETE, api_types::DELETE_ROW] {
-        let path = sc_command::op_path(name.as_str()).unwrap();
-        assert!(!openapi.paths.paths.contains_key(&path));
+    fn descriptions_expose_the_five_issue_routes() {
+        let (openapi, tools) = super::describe().unwrap();
+        let paths: Vec<_> = openapi.paths.paths.keys().map(String::as_str).collect();
+        assert_eq!(
+            paths,
+            [
+                "/ops/issue.comment.add",
+                "/ops/issue.get",
+                "/ops/issue.list",
+                "/ops/issue.ready",
+                "/ops/issue.search",
+                "/ready",
+            ]
+        );
+        assert_eq!(tools.len(), if crate::MCP_ENABLED { 5 } else { 0 });
     }
 }

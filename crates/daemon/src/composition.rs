@@ -2,6 +2,7 @@
 use std::path::Path;
 use std::{future::Future, io::Write};
 
+use bd_example_issues::IssueStore;
 use sc_runtime::{DaemonBuilder, NeedRoutes, Ready, RuntimeError};
 use tokio_util::sync::CancellationToken;
 use utoipa_axum::router::OpenApiRouter;
@@ -17,82 +18,28 @@ pub async fn run(
     shutdown: CancellationToken,
     on_bound: impl FnOnce(sc_transport::Endpoint) + Send + 'static,
 ) -> Result<(), String> {
-    let targets = crate::store_targets(config, transport_name)
+    let path = crate::database_path(config, transport_name)
         .map_err(|error| crate::agent_error::transport_error(&error))?;
-    #[cfg(feature = "cron")]
-    let cron_config = config.cron.clone();
-    #[cfg(feature = "cron")]
-    let cron_logger = observability.logger();
-    #[cfg(feature = "cron")]
-    let (worker_tx, worker_rx) = tokio::sync::oneshot::channel::<(
-        CancellationToken,
-        tokio::task::JoinHandle<Result<(), sc_cron::CronError>>,
-    )>();
-    #[cfg(feature = "cron")]
-    let mut cron_failure = None;
     let builder = wire(
         sc_runtime::Daemon::builder(transport_name, &config.daemon)
             .logger(observability.logger())
             .shutdown_on(shutdown)
             .stores(move || async move {
-                let stores = crate::open_stores(targets).await?;
-                #[cfg(feature = "cron")]
-                let cron = crate::cron::open(&cron_config, stores.sqlite_database(), cron_logger)?;
-                let state = RuntimeStores::new(
-                    stores,
-                    #[cfg(feature = "cron")]
-                    Some(cron.clone()),
-                )?;
-                #[cfg(feature = "cron")]
-                {
-                    let cancel = CancellationToken::new();
-                    let worker_cancel = cancel.clone();
-                    let worker = tokio::spawn(async move { cron.run(worker_cancel).await });
-                    let _ = worker_tx.send((cancel, worker));
-                }
-                Ok(state)
+                let store = IssueStore::open(path).await.map_err(|error| {
+                    RuntimeError::stores_failed(
+                        "ISSUE.STORE_OPEN_FAILED",
+                        error.to_string(),
+                        "check the configured SQLite path and permissions",
+                        None,
+                    )
+                })?;
+                RuntimeStores::new(store).map_err(operations_failed)
             }),
     );
-    #[cfg(feature = "cron")]
-    {
-        let result = builder
-            .run_with_cleanup_and_bound(on_bound, || async {
-                if let Ok((cancel, worker)) = worker_rx.await {
-                    cancel.cancel();
-                    match worker.await {
-                        Ok(Ok(())) => {}
-                        Ok(Err(error)) => cron_failure = Some(error.to_string()),
-                        Err(error) => cron_failure = Some(format!("cron worker failed: {error}")),
-                    }
-                }
-            })
-            .await;
-        finish_cron(
-            result.map_err(|error| crate::agent_error::runtime_error(&error)),
-            cron_failure,
-        )
-    }
-    #[cfg(not(feature = "cron"))]
-    {
-        builder
-            .run_with_cleanup_and_bound(on_bound, || async {})
-            .await
-            .map_err(|error| crate::agent_error::runtime_error(&error))
-    }
-}
-
-#[cfg(feature = "cron")]
-fn finish_cron(primary: Result<(), String>, worker: Option<String>) -> Result<(), String> {
-    let Some(cause) = worker else { return primary };
-    let worker = crate::agent_error::format_agent_error(
-        "CRON.WORKER_FAILED",
-        cause,
-        "inspect the cron worker failure and restart the daemon",
-    );
-    Err(match primary {
-        Ok(()) => worker,
-        Err(primary) => format!("{primary}; {worker}"),
-    })
+    builder
+        .run_with_cleanup_and_bound(on_bound, || async {})
+        .await
+        .map_err(|error| crate::agent_error::runtime_error(&error))
 }
 
 /// Loads the project configuration and resolves the optional web UI directory.
@@ -224,7 +171,7 @@ where
 /// The stores and registered presentations shared by the running application.
 #[derive(Clone)]
 pub struct RuntimeStores {
-    stores: service::Stores,
+    stores: IssueStore,
     http: OpenApiRouter,
     #[cfg(feature = "mcp")]
     pub(crate) tools: rmcp::handler::server::router::tool::ToolRouter<crate::Server>,
@@ -235,16 +182,8 @@ impl RuntimeStores {
     ///
     /// # Errors
     /// Returns the startup error if the operation names collide.
-    pub fn new(
-        stores: service::Stores,
-        #[cfg(feature = "cron")] cron: Option<crate::cron::Scheduler>,
-    ) -> Result<Self, RuntimeError> {
-        let built = crate::ops::build(
-            stores.clone(),
-            #[cfg(feature = "cron")]
-            cron,
-        )
-        .map_err(operations_failed)?;
+    pub fn new(stores: IssueStore) -> Result<Self, sc_command::OpError> {
+        let built = crate::ops::build(stores.clone())?;
         Ok(Self {
             stores,
             http: built.http,

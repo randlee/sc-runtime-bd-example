@@ -1,6 +1,6 @@
 {
 
-  "database": "widgets.db",
+  "database": "issues.sqlite",
 
 
   "ui_dir": "../ui/dist",

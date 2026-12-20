@@ -63,7 +63,7 @@ impl ServerHandler for WidgetServer {
         _: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<rmcp::model::ListResourcesResult, rmcp::ErrorData> {
         Ok(rmcp::model::ListResourcesResult::with_all_items(vec![
-            sc_command::mcp_app::resource(&crate::view::view_uri(), "widget-view"),
+            sc_command::mcp_app::resource(&crate::view::view_uri(), "issue-ready"),
         ]))
     }
 

@@ -9,6 +9,7 @@
 use std::fmt;
 
 mod cron;
+pub mod issues;
 pub use cron::{
     CronAdd, CronId, CronInvokeError, CronJob, CronList, CronOutput, CronSchedule, CronScheduleId,
     CronTimeout,
