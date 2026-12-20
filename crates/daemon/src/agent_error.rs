@@ -7,7 +7,10 @@ pub(crate) fn issue_error(error: IssueStoreError) -> OpError {
     match error {
         IssueStoreError::InvalidLimit(_) => api_types::input_error(&error.to_string()),
         IssueStoreError::NotFound(_) => {
-            OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", error.to_string())
+            let cause = error.to_string();
+            OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", cause.as_str())
+                .with_details(serde_json::json!({ "cause": cause }))
+                .with_suggestion("Find the issue in the issue list and retry with its ID.")
         }
         _ => OpError::from_code(
             ErrorKind::Internal,

@@ -11,6 +11,8 @@ pub fn input_error(cause: &str) -> sc_command::OpError {
         sc_command::CODE_INPUT_INVALID,
         cause,
     )
+    .with_details(serde_json::json!({ "cause": cause }))
+    .with_suggestion("Correct the request arguments and retry.")
 }
 
 /// Formats a stable code, cause, and recovery for an agent-facing error.
