@@ -51,12 +51,7 @@ pub async fn start(
     shutdown: CancellationToken,
     on_bound: impl FnOnce(sc_transport::Endpoint) + Send + 'static,
 ) -> Result<(), String> {
-    let config_name = sc_config::AppName::new(crate::APP_NAME).map_err(|error| {
-        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
-    })?;
-    let mut config = sc_config::load::<crate::AppConfig>(config_name).map_err(|error| {
-        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
-    })?;
+    let mut config = app_config()?;
     config.daemon.endpoint_flag = endpoint_flag;
     resolve_ui_dir(&mut config, Path::new("config"))?;
     let transport_name = sc_transport::AppName::new(crate::APP_NAME)
@@ -86,12 +81,7 @@ pub async fn start(
 /// # Errors
 /// Returns the same agent-formatted startup errors as the daemon process.
 pub fn endpoint(endpoint_flag: Option<String>) -> Result<sc_transport::Endpoint, String> {
-    let config_name = sc_config::AppName::new(crate::APP_NAME).map_err(|error| {
-        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
-    })?;
-    let config = sc_config::load::<crate::AppConfig>(config_name).map_err(|error| {
-        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
-    })?;
+    let config = app_config()?;
     let app = sc_transport::AppName::new(crate::APP_NAME)
         .map_err(|error| crate::agent_error::transport_error(&error))?;
     sc_transport::resolve_endpoint(
@@ -101,6 +91,23 @@ pub fn endpoint(endpoint_flag: Option<String>) -> Result<sc_transport::Endpoint,
         &config.daemon.transport,
     )
     .map_err(|error| crate::agent_error::transport_error(&error))
+}
+
+/// Resolves the offline import destination using the daemon's configuration.
+pub fn configured_database_path() -> Result<std::path::PathBuf, String> {
+    let config = app_config()?;
+    let app = sc_transport::AppName::new(crate::APP_NAME)
+        .map_err(|error| crate::agent_error::transport_error(&error))?;
+    crate::database_path(&config, &app).map_err(|error| crate::agent_error::transport_error(&error))
+}
+
+fn app_config() -> Result<crate::AppConfig, String> {
+    let name = sc_config::AppName::new(crate::APP_NAME).map_err(|error| {
+        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
+    })?;
+    sc_config::load(name).map_err(|error| {
+        crate::agent_error::format_agent_error(error.code(), error.cause(), error.recovery())
+    })
 }
 
 fn resolve_ui_dir(config: &mut crate::AppConfig, config_dir: &Path) -> Result<(), String> {

@@ -6,7 +6,8 @@ publish = false
 
 [features]
 default = []
-import-cli = ["dep:clap", "dep:tokio"]
+file-import = ["dep:tokio"]
+import-cli = ["dep:clap", "file-import"]
 
 [[bin]]
 name = "bd-example-import"

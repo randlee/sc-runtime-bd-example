@@ -1,4 +1,4 @@
-//! REST and CLI proof. MCP coverage lives in `widget_mcp.rs` when that option is on.
+//! REST and CLI proof. MCP coverage lives in `issue_mcp.rs` when that option is on.
 
 use std::ffi::OsStr;
 
@@ -9,7 +9,7 @@ use sc_transport::{AppName, TransportConfig, resolve_endpoint};
 use serde_json::{Value, json};
 
 #[tokio::test]
-async fn create_and_get_match_across_rest_and_cli() {
+async fn seeded_get_and_local_comment_match_the_cli_and_http() {
     let fixture = start().await;
     let endpoint = fixture.endpoint_str();
     let app = AppName::new(APP_NAME).expect("app");
@@ -19,72 +19,73 @@ async fn create_and_get_match_across_rest_and_cli() {
         resolve_endpoint(&app, Some(OsStr::new(&endpoint)), None, &transport).expect("resolve");
     assert_eq!(resolved.to_string(), endpoint);
 
-    let created = rest(&fixture, "/ops/widget.create", json!({ "name": "demo" })).await;
-    assert_eq!(created["ok"], true);
-    let id = created["data"]["id"].as_str().expect("id").to_owned();
+    let id = "run-phase-j.9.2";
+    let request = json!({"id": id});
+    let found = rest(&fixture, "/ops/issue.get", request.clone()).await;
+    assert_eq!(found["ok"], true);
+    assert_eq!(found["data"]["issue"]["id"], id);
+    assert_eq!(
+        found,
+        cli_json(&endpoint, &["issue", "get", "--id", id].map(String::from)).await
+    );
 
-    let rest_get = rest(&fixture, "/ops/widget.get", json!({ "id": id })).await;
-    let cli_get = cli_json(
-        &endpoint,
-        &["widget".into(), "get".into(), "--id".into(), id],
-    )
-    .await;
-    assert_eq!(rest_get, cli_get);
-    assert_eq!(cli_get["data"]["name"], "demo");
-
-    let missing = "missing-widget-id";
-    let rest_missing = rest(&fixture, "/ops/widget.get", json!({ "id": missing })).await;
-    let cli_missing = cli_json(
-        &endpoint,
-        &["widget".into(), "get".into(), "--id".into(), missing.into()],
-    )
-    .await;
-    assert_eq!(rest_missing, cli_missing);
-    assert_widget_error(&rest_missing, "WIDGET.NOT_FOUND", "not_found");
-
-    for name in ["", "  "] {
-        let rest_blank = rest(&fixture, "/ops/widget.create", json!({ "name": name })).await;
-        let cli_blank = cli_json(
+    let missing = "missing-issue-id";
+    let rest_missing = rest(&fixture, "/ops/issue.get", json!({"id": missing})).await;
+    assert_issue_error(&rest_missing, "ISSUE.NOT_FOUND", "not_found");
+    assert_eq!(
+        rest_missing,
+        cli_json(
             &endpoint,
-            &[
-                "widget".into(),
-                "create".into(),
-                "--name".into(),
-                name.into(),
-            ],
+            &["issue", "get", "--id", missing].map(String::from)
         )
-        .await;
-        assert_eq!(rest_blank, cli_blank);
-        assert_widget_error(&rest_blank, "INPUT.INVALID", "invalid_input");
-        assert!(rest_blank["error"]["details"].is_object());
-        assert!(rest_blank["error"]["suggested_action"].is_string());
-    }
+        .await
+    );
 
+    let comment = cli_json(
+        &endpoint,
+        &[
+            "issue",
+            "comment",
+            "add",
+            "--issue-id",
+            id,
+            "--author",
+            "user-1",
+            "--text",
+            "Added by the CLI.",
+        ]
+        .map(String::from),
+    )
+    .await;
+    assert_eq!(comment["ok"], true);
+    let updated = rest(&fixture, "/ops/issue.get", request).await;
+    assert_eq!(
+        updated["data"]["issue"]["comments"]
+            .as_array()
+            .unwrap()
+            .last(),
+        Some(&comment["data"])
+    );
     fixture.shutdown().await.expect("shutdown");
 }
 
 #[tokio::test]
 async fn cli_rejects_what_server_rejects() {
     let fixture = start().await;
-    let path = sc_command::op_path(api_types::WIDGET_CREATE.as_str()).unwrap();
-    let oversized = "x".repeat(api_types::MAX_WIDGET_NAME_LEN + 1);
-    let name = oversized.as_str();
-    let rest_error = rest(&fixture, &path, json!({"name": name})).await;
-    let args = ["widget", "create", "--name", name].map(String::from);
-    let parsed = cli::parse(&args).expect_err("CLI rejects the name before transport");
+    let rest_error = rest(&fixture, "/ops/issue.ready", json!({"limit": 0})).await;
+    let args = ["issue", "ready", "--limit", "0"].map(String::from);
+    let parsed = cli::parse(&args).expect_err("CLI rejects the limit before transport");
     let cli_error = serde_json::to_value(parsed.input_envelope().expect("invalid input"))
         .expect("CLI envelope");
     for envelope in [&rest_error, &cli_error] {
-        assert_eq!(envelope["ok"], false);
+        assert_issue_error(envelope, "INPUT.INVALID", "invalid_input");
         assert!(envelope["data"].is_null());
-        assert_eq!(envelope["error"]["code"], "INPUT.INVALID");
-        assert_eq!(envelope["error"]["kind"], "invalid_input");
+        assert!(
+            envelope["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("limit"))
+        );
     }
-    let cause = cli_error["error"]["message"].as_str().expect("CLI cause");
-    let message = rest_error["error"]["message"]
-        .as_str()
-        .expect("HTTP message");
-    assert!(message.contains(cause), "{message:?} lacks {cause:?}");
     fixture.shutdown().await.expect("shutdown");
 }
 
@@ -106,7 +107,7 @@ async fn assert_report_only(endpoint: &str) {
         "--json".into(),
         "--endpoint".into(),
         endpoint.to_owned(),
-        "widget".into(),
+        "issue".into(),
         "get".into(),
         "--id".into(),
         "absent".into(),
@@ -169,12 +170,7 @@ async fn cli_keeps_unknown_envelope_content() {
     let endpoint = format!("tcp:{address}");
     let printed = cli_json(
         &endpoint,
-        &[
-            "widget".into(),
-            "create".into(),
-            "--name".into(),
-            "demo".into(),
-        ],
+        &["issue".into(), "get".into(), "--id".into(), "demo".into()],
     )
     .await;
     assert_eq!(printed, body);
@@ -183,16 +179,12 @@ async fn cli_keeps_unknown_envelope_content() {
 
 async fn start() -> DaemonFixture {
     let app = AppName::new(APP_NAME).expect("app");
+    let state = daemon::composition::RuntimeStores::new(seed().await).expect("registered issues");
     DaemonFixture::start_with(
-        daemon::composition::wire(sc_runtime::Daemon::builder(&app, &fixture_config()).stores(
-            || async {
-                daemon::composition::RuntimeStores::new(
-                    open_temp().await?,
-                    #[cfg(feature = "cron")]
-                    None,
-                )
-            },
-        )),
+        daemon::composition::wire(
+            sc_runtime::Daemon::builder(&app, &fixture_config())
+                .stores(move || async { Ok(state) }),
+        ),
         || async {},
     )
     .await
@@ -214,7 +206,9 @@ fn fixture_config() -> DaemonConfig {
     }
 }
 
-include!("open/sqlite.rs");
+#[path = "support/issues.rs"]
+mod issues;
+use issues::seed;
 
 async fn rest(fixture: &DaemonFixture, path: &str, body: Value) -> Value {
     fixture.client().post(path, &body).await.expect("rest")
@@ -268,7 +262,7 @@ async fn read_http_request(stream: &mut tokio::net::TcpStream) {
     }
 }
 
-fn assert_widget_error(body: &Value, code: &str, kind: &str) {
+fn assert_issue_error(body: &Value, code: &str, kind: &str) {
     assert_eq!(body["ok"], false);
     assert!(body["data"].is_null());
     assert_eq!(body["error"]["code"], code);

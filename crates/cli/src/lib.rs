@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use api_types::{CreateWidget, GetWidget};
-#[cfg(feature = "general-db")]
-use api_types::{DeleteRow, DeleteWidget};
+use api_types::issues::IssueAction;
 use clap::{CommandFactory, Parser, Subcommand};
 use sc_command::{Envelope, ErrorKind, OpError};
 use sc_transport::{Client, Endpoint, TransportConfig, TransportError};
@@ -149,25 +147,10 @@ enum CliCommand {
         #[command(subcommand)]
         action: DaemonAction,
     },
-    /// Widget commands.
-    #[command(name = word(api_types::WIDGET_CREATE, true))]
-    Widget {
+    /// Browse issues and manage their local comments.
+    Issue {
         #[command(subcommand)]
-        action: WidgetAction,
-    },
-    /// General database commands. Absent when the feature is off.
-    #[cfg(feature = "general-db")]
-    #[command(name = word(api_types::DELETE_ROW, true))]
-    Delete {
-        #[command(subcommand)]
-        action: DeleteAction,
-    },
-    /// Cron schedule commands.
-    #[cfg(feature = "cron")]
-    #[command(name = word(api_types::CRON_ADD, true))]
-    Cron {
-        #[command(subcommand)]
-        action: CronAction,
+        action: IssueAction,
     },
 }
 
@@ -175,57 +158,6 @@ enum CliCommand {
 enum DaemonAction {
     /// Replace this process with the daemon binary.
     Start,
-}
-
-#[derive(Subcommand, Debug)]
-enum WidgetAction {
-    /// Create one widget.
-    #[command(name = word(api_types::WIDGET_CREATE, false))]
-    Create(CreateWidget),
-    /// Get one widget by id.
-    #[command(name = word(api_types::WIDGET_GET, false))]
-    Get(GetWidget),
-    /// Delete one widget.
-    #[cfg(feature = "general-db")]
-    #[command(name = word(api_types::WIDGET_DELETE, false))]
-    Delete(DeleteWidget),
-}
-
-#[cfg(feature = "general-db")]
-#[derive(Subcommand, Debug)]
-enum DeleteAction {
-    /// Delete one row by table and id.
-    #[command(name = word(api_types::DELETE_ROW, false))]
-    Row(DeleteRow),
-}
-
-#[cfg(feature = "cron")]
-#[derive(Subcommand, Debug)]
-enum CronAction {
-    /// Add a schedule.
-    #[command(name = word(api_types::CRON_ADD, false))]
-    Add(Box<api_types::CronAdd>),
-    /// List schedules.
-    #[command(name = word(api_types::CRON_LIST, false))]
-    List(api_types::CronList),
-    /// Remove one schedule by id.
-    #[command(name = word(api_types::CRON_REMOVE, false))]
-    Remove(api_types::CronId),
-    /// Enable one schedule by id.
-    #[command(name = word(api_types::CRON_ENABLE, false))]
-    Enable(api_types::CronId),
-    /// Disable one schedule by id.
-    #[command(name = word(api_types::CRON_DISABLE, false))]
-    Disable(api_types::CronId),
-    /// Trigger one schedule by id.
-    #[command(name = word(api_types::CRON_TRIGGER, false))]
-    Trigger(api_types::CronId),
-}
-
-fn word(name: sc_command::OpName, group: bool) -> &'static str {
-    let name = name.as_str();
-    name.split_once('.')
-        .map_or(name, |(first, rest)| if group { first } else { rest })
 }
 
 /// Builds the CLI command tree without parsing process arguments.
@@ -257,38 +189,13 @@ pub fn parse(args: &[String]) -> Result<Command, ParseError> {
         } => {
             return Ok(Command::DaemonStart { json: parsed.json });
         }
-        CliCommand::Widget { action } => match action {
-            WidgetAction::Create(request) => {
-                (api_types::WIDGET_CREATE, serde_json::to_value(request))
-            }
-            WidgetAction::Get(request) => (api_types::WIDGET_GET, serde_json::to_value(request)),
-            #[cfg(feature = "general-db")]
-            WidgetAction::Delete(request) => {
-                (api_types::WIDGET_DELETE, serde_json::to_value(request))
-            }
-        },
-        #[cfg(feature = "general-db")]
-        CliCommand::Delete {
-            action: DeleteAction::Row(request),
-        } => (api_types::DELETE_ROW, serde_json::to_value(request)),
-        #[cfg(feature = "cron")]
-        CliCommand::Cron { action } => match action {
-            CronAction::Add(request) => (api_types::CRON_ADD, serde_json::to_value(request)),
-            CronAction::List(request) => (api_types::CRON_LIST, serde_json::to_value(request)),
-            CronAction::Remove(request) => (api_types::CRON_REMOVE, serde_json::to_value(request)),
-            CronAction::Enable(request) => (api_types::CRON_ENABLE, serde_json::to_value(request)),
-            CronAction::Disable(request) => {
-                (api_types::CRON_DISABLE, serde_json::to_value(request))
-            }
-            CronAction::Trigger(request) => {
-                (api_types::CRON_TRIGGER, serde_json::to_value(request))
-            }
-        },
+        CliCommand::Issue { action } => action
+            .into_request()
+            .map_err(|error| ParseError::usage(error.to_string()))?,
     };
     Ok(Command::Op(Operation {
-        path: sc_command::op_path(op.as_str())
-            .ok_or_else(|| ParseError::usage("invalid operation name"))?,
-        body: body.map_err(|error| ParseError::usage(error.to_string()))?,
+        path: sc_command::op_path(op).ok_or_else(|| ParseError::usage("invalid operation name"))?,
+        body,
         endpoint: parsed.endpoint,
         json: parsed.json,
     }))
@@ -318,14 +225,14 @@ pub fn map_transport(error: &TransportError) -> OpError {
 /// The returned status is non-zero when the command fails. The string is the
 /// JSON envelope when `--json` is set.
 pub async fn execute(operation: Operation) -> (ExitCode, String) {
-    execute_inner(operation, post_widget)
+    execute_inner(operation, post_operation)
         .await
         .unwrap_or_else(|error| (ExitCode::from(1), config_error(&error)))
 }
 
 /// Runs a report-only command, printing configuration failures to stderr.
 pub async fn run(operation: Operation) -> ExitCode {
-    match execute_inner(operation, post_widget).await {
+    match execute_inner(operation, post_operation).await {
         Ok((code, text)) => {
             if !text.is_empty() {
                 println!("{text}");
@@ -533,7 +440,7 @@ enum Reply {
     Report(ExitCode, String),
 }
 
-async fn post_widget(
+async fn post_operation(
     endpoint_flag: Option<&str>,
     path: &str,
     body: &Value,
@@ -658,26 +565,11 @@ mod tests {
         assert!(error.cause.contains("is missing"));
     }
 
-    #[cfg(not(feature = "general-db"))]
     #[test]
-    fn general_db_off_omits_delete_commands() {
-        let row = parse(&[
-            "delete".into(),
-            "row".into(),
-            "widgets".into(),
-            "widget-1".into(),
-        ]);
-        assert!(row.is_err(), "delete row is registered with general-db off");
-        let widget = parse(&[
-            "widget".into(),
-            "delete".into(),
-            "--id".into(),
-            "widget-1".into(),
-        ]);
-        assert!(
-            widget.is_err(),
-            "widget delete is registered with general-db off"
-        );
+    fn widget_operations_are_absent() {
+        for command in ["widget", "delete", "cron"] {
+            assert!(parse(&[command.into()]).is_err());
+        }
     }
 
     #[test]
@@ -700,72 +592,41 @@ mod operation_tests {
     fn every_name_constant_has_a_command() {
         let command = command();
         let names = [
-            api_types::WIDGET_CREATE,
-            api_types::WIDGET_GET,
-            #[cfg(feature = "general-db")]
-            api_types::WIDGET_DELETE,
-            #[cfg(feature = "general-db")]
-            api_types::DELETE_ROW,
-            #[cfg(feature = "cron")]
-            api_types::CRON_ADD,
-            #[cfg(feature = "cron")]
-            api_types::CRON_LIST,
-            #[cfg(feature = "cron")]
-            api_types::CRON_REMOVE,
-            #[cfg(feature = "cron")]
-            api_types::CRON_ENABLE,
-            #[cfg(feature = "cron")]
-            api_types::CRON_DISABLE,
-            #[cfg(feature = "cron")]
-            api_types::CRON_TRIGGER,
+            api_types::issues::ISSUE_LIST,
+            api_types::issues::ISSUE_GET,
+            api_types::issues::ISSUE_READY,
+            api_types::issues::ISSUE_SEARCH,
+            api_types::issues::ISSUE_COMMENT_ADD,
         ];
-        let actual: std::collections::BTreeSet<_> = command
-            .get_subcommands()
-            .filter(|group| group.get_name() != "daemon")
-            .flat_map(|group| {
-                group
-                    .get_subcommands()
-                    .map(move |leaf| format!("{}.{}", group.get_name(), leaf.get_name()))
-            })
-            .collect();
-        assert_eq!(
-            actual,
-            names
-                .map(|name| name.as_str().to_owned())
-                .into_iter()
-                .collect()
-        );
+        fn leaves(group: &clap::Command, prefix: String, names: &mut Vec<String>) {
+            if !group.has_subcommands() {
+                names.push(prefix);
+                return;
+            }
+            for child in group.get_subcommands() {
+                leaves(child, format!("{prefix}.{}", child.get_name()), names);
+            }
+        }
+        let issue_group = command.find_subcommand("issue").expect("issue group");
+        let mut actual = Vec::new();
+        leaves(issue_group, "issue".into(), &mut actual);
+        actual.sort_unstable();
+        let mut expected = names.map(|name| name.as_str().to_owned());
+        expected.sort_unstable();
+        assert_eq!(actual, expected);
     }
 
-    #[cfg(feature = "cron")]
     #[test]
-    fn cron_add_parses_json_flags() {
-        let args = [
-            "cron",
-            "add",
-            "--name",
-            "test",
-            "--cron",
-            "0 * * * * *",
-            "--kind",
-            "monty",
-            "--spec-json",
-            r#"{"source":"[]"}"#,
-        ];
-        let parsed = parse(&args.map(String::from)).expect("cron command");
-        let Command::Op(Operation { path, body, .. }) = parsed else {
-            panic!("expected cron command")
+    fn issue_search_becomes_an_issue_request() {
+        let args = ["issue", "search", "--text", "npm channel", "--limit", "2"];
+        let parsed = parse(&args.map(String::from)).expect("issue search");
+        let Command::Op(operation) = parsed else {
+            panic!("expected a report-only operation");
         };
-        assert_eq!(
-            path,
-            sc_command::op_path(api_types::CRON_ADD.as_str()).unwrap()
-        );
-        assert_eq!(body["job"]["spec"], serde_json::json!({"source": "[]"}));
-        assert_eq!(
-            body["job"]["timeout"],
-            serde_json::json!({"secs": 60, "nanos": 0})
-        );
-        assert_eq!(body["input"], serde_json::json!({}));
+        assert_eq!(operation.path, "/ops/issue.search");
+        assert_eq!(operation.body["text"], "npm channel");
+        assert_eq!(operation.body["limit"], 2);
+        assert!(operation.body.get("paging").is_none());
     }
 
     #[test]
@@ -776,25 +637,21 @@ mod operation_tests {
         )
         .expect("OpenAPI");
         let command = command();
-        let group = command
-            .find_subcommand(word(api_types::WIDGET_CREATE, true))
-            .expect("group");
-        let create = group
-            .find_subcommand(word(api_types::WIDGET_CREATE, false))
-            .expect("create");
-        let name = create
+        let group = command.find_subcommand("issue").expect("group");
+        let get = group.find_subcommand("get").expect("get");
+        let id = get
             .get_arguments()
-            .find(|arg| arg.get_long() == Some("name"))
-            .expect("name flag");
-        let help = name
+            .find(|arg| arg.get_long() == Some("id"))
+            .expect("id flag");
+        let help = id
             .get_long_help()
-            .or_else(|| name.get_help())
-            .expect("name description")
+            .or_else(|| id.get_help())
+            .expect("id description")
             .to_string();
         let description =
-            openapi["components"]["schemas"]["CreateWidget"]["properties"]["name"]["description"]
+            openapi["components"]["schemas"]["GetIssue"]["properties"]["id"]["description"]
                 .as_str()
-                .expect("OpenAPI name description");
+                .expect("OpenAPI id description");
         assert_eq!(
             help.split_whitespace().collect::<Vec<_>>(),
             description.split_whitespace().collect::<Vec<_>>()
@@ -803,12 +660,12 @@ mod operation_tests {
         if tools.exists() {
             let tools: Vec<Value> =
                 serde_json::from_slice(&std::fs::read(tools).expect("tools")).expect("MCP tools");
-            let create = tools
+            let get = tools
                 .iter()
-                .find(|tool| tool["name"] == sc_command::tool_name(&api_types::WIDGET_CREATE))
-                .expect("create tool");
+                .find(|tool| tool["name"] == sc_command::tool_name(&api_types::issues::ISSUE_GET))
+                .expect("issue.get tool");
             assert_eq!(
-                create["inputSchema"]["properties"]["name"]["description"],
+                get["inputSchema"]["properties"]["id"]["description"],
                 description
             );
         }

@@ -38,6 +38,11 @@ build-daemon: build-view
     cargo tree -p bd-example-daemon -e normal --prefix none
     {{python}} scripts/consumer_checks.py build-daemon
 
+# Refresh the configured local issue database from a Beads export.
+[positional-arguments]
+import file:
+    cargo run -p bd-example-daemon --no-default-features --example import_issues -- "$1"
+
 # Regenerate the API snapshots after changing registrations or their schemas.
 api-bless: build-view
     cargo run -p bd-example-daemon --example api_bless

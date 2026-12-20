@@ -1,0 +1,25 @@
+boundary_id = "BOUNDARY-bd-example-issue-types"
+owner_package = "bd-example-issue-types"
+owner_crate_path = "bd_example_issue_types"
+name = "bd-example-issue-types"
+[public]
+facade = "bd_example_issue_types::IssuePage"
+[implementation]
+type = "marker"
+module = "bd_example_issue_types"
+visibility = "public"
+constructor = "none"
+[composition]
+roots = ["IssuePage"]
+[dependencies]
+allowed_dependencies = []
+allowed_dependents = ["bd-example-api-types", "bd-example-issues"]
+forbidden_edges = []
+[references]
+scope = "outside_owner_crate"
+forbidden = []
+[testing]
+allowed_test_double_paths = []
+forbidden_test_bypasses = []
+[status]
+state = "concrete_landed"

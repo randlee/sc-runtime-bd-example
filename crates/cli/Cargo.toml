@@ -30,6 +30,7 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+bd-example-issues = { path = "../issues" }
 daemon = { package = "bd-example-daemon", path = "../daemon", version = "0.1.1", default-features = false, features = ["mcp"] }
 sc-runtime = { workspace = true, features = ["test-util"] }
 sc-transport = { workspace = true, features = ["server"] }

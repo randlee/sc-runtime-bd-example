@@ -13,7 +13,7 @@ constructor = "none"
 [composition]
 roots = ["Command"]
 [dependencies]
-allowed_dependencies = ["bd-example-api-types", "bd-example-daemon", "bd-example-service"]
+allowed_dependencies = ["bd-example-api-types", "bd-example-daemon", "bd-example-issues", "bd-example-service"]
 allowed_dependents = []
 forbidden_edges = []
 [references]

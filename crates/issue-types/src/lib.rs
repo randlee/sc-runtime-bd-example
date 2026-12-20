@@ -110,6 +110,7 @@ pub struct IssueDetail {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema, utoipa::ToSchema))]
 #[cfg_attr(feature = "cli", derive(clap::Args))]
 pub struct GetIssue {
+    /// Identifier of the issue to retrieve.
     #[cfg_attr(feature = "cli", arg(long))]
     pub id: String,
 }

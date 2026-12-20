@@ -27,7 +27,7 @@ cron = ["dep:sc-cron", "dep:sc-invoke", "dep:monty-invoke", "dep:monty-types", "
 
 
 [dependencies]
-bd-example-issues = { path = "../issues" }
+bd-example-issues = { path = "../issues", features = ["file-import"] }
 api-types = { package = "bd-example-api-types", path = "../api-types", version = "0.1.1", features = ["schema"] }
 service = { package = "bd-example-service", path = "../service", version = "0.1.1" }
 clap.workspace = true

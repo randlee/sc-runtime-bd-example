@@ -14,7 +14,7 @@ fn malformed_config_is_stderr_and_missing_config_uses_default_transport() {
             .args([
                 "--endpoint",
                 "invalid-endpoint",
-                "widget",
+                "issue",
                 "get",
                 "--id",
                 "item",

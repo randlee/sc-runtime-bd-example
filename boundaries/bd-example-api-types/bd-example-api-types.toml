@@ -4,16 +4,16 @@ owner_package = "bd-example-api-types"
 owner_crate_path = "api_types"
 name = "bd-example-api-types"
 [public]
-facade = "api_types::Widget"
+facade = "api_types::issues"
 [implementation]
 type = "marker"
 module = "api_types"
 visibility = "public"
 constructor = "none"
 [composition]
-roots = ["Widget"]
+roots = ["issues"]
 [dependencies]
-allowed_dependencies = []
+allowed_dependencies = ["bd-example-issue-types"]
 allowed_dependents = ["bd-example-cli", "bd-example-daemon", "bd-example-service"]
 forbidden_edges = []
 [references]
