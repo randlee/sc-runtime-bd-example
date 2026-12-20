@@ -13,7 +13,16 @@ export async function startDaemon() {
   const packageName = manifest.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
   if (!packageName) throw new Error('daemon package name missing');
   await execFileAsync('cargo', ['build', '-p', packageName], { cwd: projectDir, timeout: 600_000 });
-  const root = await mkdtemp(join(tmpdir(), 'widget-ui-'));
+  const root = await mkdtemp(join(tmpdir(), 'bd-example-ui-'));
+  try {
+    await execFileAsync('cargo', [
+      'run', '-p', 'bd-example-issues', '--features', 'import-cli', '--bin', 'bd-example-import',
+      '--', '--database', join(root, 'issues.sqlite'), join(projectDir, 'fixtures/issues.jsonl'),
+    ], { cwd: projectDir, timeout: 600_000 });
+  } catch (error) {
+    await rm(root, { recursive: true, force: true });
+    throw error;
+  }
   const instanceKey = `${packageName.replace(/-daemon$/, '').replaceAll('-', '_').toUpperCase()}__INSTANCE_ROOT`;
   const targetDir = resolve(projectDir, process.env.CARGO_TARGET_DIR ?? 'target');
   const executable = join(targetDir, 'debug', `${packageName}${process.platform === 'win32' ? '.exe' : ''}`);

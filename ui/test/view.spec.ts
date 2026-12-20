@@ -16,7 +16,6 @@ let hostUrl: string;
 test.beforeAll(async ({}, info) => {
   info.setTimeout(720_000);
   const uiDir = fileURLToPath(new URL('..', import.meta.url));
-  const projectDir = join(uiDir, '..');
   const html = await readFile(join(uiDir, 'dist/view.html'), 'utf8');
   daemon = await startDaemon();
   const baseUrl = daemon.url;
@@ -54,10 +53,11 @@ test.afterAll(async ({}, info) => {
   }
 });
 
-test('View creates a widget through the host and real MCP route', async ({ page }) => {
+test('View reads ready issues through the host and real MCP route', async ({ page }) => {
   await page.goto(`${hostUrl}/test/view-host.html`);
   const view = page.frameLocator('iframe');
-  await view.locator('[name="name"]').fill('ui-test');
-  await view.getByTestId('submit').click();
-  await expect(view.getByTestId('widget')).toContainText('ui-test');
+  const ready = view.getByTestId('issue-list');
+  await expect(ready.getByText('run-phase-j.10', { exact: true })).toBeVisible();
+  await expect(ready).toContainText('phase-j wave 4 (release 0.7.0)');
+  await expect(ready.getByText('run-phase-j.10.2', { exact: true })).toHaveCount(0);
 });

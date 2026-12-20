@@ -1,31 +1,47 @@
-# Generated application
+# Beads issue browser
 
-## Operations and API documentation
+This sc-runtime example opens a local SQLite snapshot of Beads issues. It serves
+the same five operations over HTTP, the CLI, and MCP. The browser and Tauri
+desktop app show ready issues and their details. The MCP App View starts with
+the ready list.
 
-Register each shared operation in `crates/daemon/src/ops.rs` and declare its
-dotted name and request type in `crates/api-types`. The HTTP path, MCP tool and
-CLI command derive their names from that constant. Change the operation's
-`Surfaces` to omit HTTP or MCP. Add HTTP-only or MCP-only extensions to the
-native router for that presentation.
+## Run the example
 
-`just setup` generates the OpenAPI and enabled MCP tool snapshots.
-After changing a route, tool or schema, run `just api-bless` and commit the
-files in `api/`. Run `just api-check` to compare them with the current code.
-Set `POSTGRES_DATABASE_URL` or `MYSQL_DATABASE_URL` to run live
-response-schema tests for the corresponding layout.
+Run `just setup` to install the UI dependencies, generate the API descriptions,
+and build the UI. Load the committed, sanitized snapshot before starting the app.
 
-## SQLite schema
+```sh
+just import fixtures/issues.jsonl
+just serve-web
+```
 
-SQLite opens and migrates the application file using the SQL in
-`crates/store-sqlite/migrations/`. The migration connection closes before
-the shared SQLite writer opens that file. Widget operations and cron keep
-using the shared runtime database adapter.
+The default endpoint is `http://127.0.0.1:3000`. Use `just desktop-dev` for the
+native desktop app. An MCP client can connect to `/mcp` on the same endpoint.
 
-Set `SC_TBLS` to the tbls executable when running the schema membership
-tests. They compare the live migrated schema with `crates/schema/membership.toml`.
+With the daemon running, use the CLI to browse or update the local snapshot.
 
-## Cargo package names
+```sh
+cargo run -p bd-example-cli -- issue ready --limit 10
+cargo run -p bd-example-cli -- issue get --id run-phase-j.9.2
+cargo run -p bd-example-cli -- issue search --text 'npm channel'
+cargo run -p bd-example-cli -- issue comment add --issue-id run-phase-j.9.2 --author me --text 'Reviewed'
+```
 
-Cargo package names use `<project-name>-<crate-directory>`. For example,
-`cargo test -p widget-app-api-types` selects the package in
-`crates/api-types`. Use `api_types` in Rust imports.
+## Refresh from Beads
+
+Run `bd export -o /path/to/issues.jsonl` in the Beads project you want to read.
+Run `just import /path/to/issues.jsonl` from this example. Import replaces the
+issue snapshot in the configured SQLite database and preserves comments made
+locally. It accepts Beads JSONL and the v1 JSON envelope. Comments stay in the
+example's database.
+
+## Development
+
+Issue operations are registered in `crates/daemon/src/ops.rs`; request and
+response types are in `crates/issue-types`. After a contract change, use
+`just api-bless` to regenerate the API descriptions and `just api-check` to
+compare them with the code. The integration workflow runs the seeded surface
+tests on a hosted runner.
+
+`generation.json` records the template source and the answers used to generate
+this app. `fixtures/SOURCE` records the issue export and redaction.
