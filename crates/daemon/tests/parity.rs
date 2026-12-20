@@ -34,7 +34,7 @@ async fn http_and_mcp_operation_envelopes_match() {
     );
     let runtime_stores =
         daemon::composition::RuntimeStores::new(issue_store).expect("register fixture operations");
-    assert!(daemon::MCP_ENABLED, "parity requires MCP");
+    const { assert!(daemon::MCP_ENABLED, "parity requires MCP") };
     let mut config = sc_runtime::DaemonConfig::default();
     config.endpoint_flag = Some("tcp:127.0.0.1:0".to_owned());
     let app = sc_transport::AppName::new(daemon::APP_NAME).expect("app name");
