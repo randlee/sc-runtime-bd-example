@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use bd_example_issues::{
     AddComment, Issue, IssueFilter, IssueStore, IssueStoreError, Paging, SearchIssues,
 };
 use serde_json::{Value, json};
 
 const STAMP: &str = "2026-12-10T00:00:00Z";
+const FIXTURE: &str = include_str!("../../../fixtures/issues.jsonl");
 
 fn issue(id: &str, status: &str, title: &str) -> Value {
     json!({
@@ -144,7 +147,7 @@ async fn local_comments_are_preserved_when_the_snapshot_is_refreshed() {
     ));
     assert_eq!(
         app.get("local").await.unwrap().issue.comments,
-        [comment.clone()]
+        std::slice::from_ref(&comment)
     );
     app.import("").await.unwrap();
     assert!(matches!(
@@ -156,13 +159,103 @@ async fn local_comments_are_preserved_when_the_snapshot_is_refreshed() {
 }
 
 #[test]
-fn issue_projection_matches_the_pinned_schema() {
+fn schema_matches_fixture() {
     let schema: Value =
         serde_json::from_str(include_str!("../../../schema/beads-v1.4.0.json")).unwrap();
-    let validator = jsonschema::validator_for(&schema["types"]["issue"]).unwrap();
-    let row = issue("example-01", "open", "Verify data model");
-    let model: Issue = serde_json::from_value(row).unwrap();
-    validator
-        .validate(&serde_json::to_value(model).unwrap())
+    let validator = jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema["types"]["issue"])
         .unwrap();
+    let mut records = Vec::new();
+    for line in FIXTURE.lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        let issue: Issue = serde_json::from_value(row.clone()).unwrap();
+        validator
+            .validate(&row)
+            .unwrap_or_else(|error| panic!("{}: {error}", issue.id));
+        validator
+            .validate(&serde_json::to_value(&issue).unwrap())
+            .unwrap();
+        records.push(issue);
+    }
+    let ids: BTreeSet<_> = records.iter().map(|issue| issue.id.as_str()).collect();
+    assert_eq!(ids.len(), records.len());
+    assert!(records.len() <= 300);
+    assert!(
+        records
+            .iter()
+            .any(|issue| issue.status.as_deref() == Some("open"))
+    );
+    assert!(
+        records
+            .iter()
+            .any(|issue| issue.status.as_deref() == Some("closed"))
+    );
+    assert!(records.iter().any(|issue| !issue.dependencies.is_empty()));
+    assert!(records.iter().any(|issue| !issue.comments.is_empty()));
+    for issue in &records {
+        for edge in &issue.dependencies {
+            assert_eq!(edge.issue_id, issue.id);
+            assert!(ids.contains(edge.depends_on_id.as_str()));
+        }
+    }
+}
+
+#[test]
+fn fixture_has_no_email() {
+    for line in FIXTURE.lines() {
+        let issue: Issue = serde_json::from_str(line).unwrap();
+        let people = [
+            issue.owner.as_deref(),
+            issue.created_by.as_deref(),
+            issue.assignee.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(
+            issue
+                .dependencies
+                .iter()
+                .filter_map(|edge| edge.created_by.as_deref()),
+        )
+        .chain(issue.comments.iter().map(|comment| comment.author.as_str()));
+        for person in people {
+            let number = person.strip_prefix("user-").unwrap_or_default();
+            assert!(
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()),
+                "{} has an unsanitized identity",
+                issue.id
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn issue_list_pages_through_the_real_fixture() {
+    let app = IssueStore::open(":memory:").await.unwrap();
+    assert_eq!(app.import(FIXTURE).await.unwrap(), FIXTURE.lines().count());
+    let mut expected: Vec<_> = FIXTURE
+        .lines()
+        .map(|line| serde_json::from_str::<Issue>(line).unwrap().id)
+        .collect();
+    expected.sort();
+    let mut visited = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = app
+            .list(IssueFilter {
+                paging: Paging {
+                    limit: Some(7),
+                    cursor,
+                },
+                ..IssueFilter::default()
+            })
+            .await
+            .unwrap();
+        visited.extend(page.items.into_iter().map(|item| item.id));
+        let Some(next) = page.next_cursor else { break };
+        assert!(visited.len() < expected.len());
+        cursor = Some(next);
+    }
+    assert_eq!(visited, expected);
 }

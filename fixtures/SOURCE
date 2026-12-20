@@ -1,0 +1,6 @@
+Source: sc-runtime Beads, DoltHub snapshot 7acgg33mbnacmjfqrgcuk1p82epav5ts.
+Export: bd v1.4.0 (98652e20e06d6e1f5d20c54533dd5640119f6bc2), bd export -o <file>.
+Selection: 35 Phase J issues from waves 2–4, with their original IDs, titles,
+statuses, priorities, and dates. Only edges inside the selection are included.
+Identity fields use consistent user-<n> aliases. The fixture keeps reviewed
+technical text and labels and omits other free-text fields.
