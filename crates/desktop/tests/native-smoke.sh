@@ -17,8 +17,14 @@ done
 cargo build -p bd-example-desktop
 target_dir=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
 export SC_DESKTOP_BINARY="$target_dir/debug/bd-example-desktop"
+instance_root="$(mktemp -d "${TMPDIR:-/tmp}/bd-example-desktop.XXXXXX")"
+trap 'rm -rf "$instance_root"' EXIT
+export BD_EXAMPLE__INSTANCE_ROOT="$instance_root"
+export BD_EXAMPLE__ENDPOINT="tcp:127.0.0.1:0"
+cargo run -p bd-example-issues --features import-cli --bin bd-example-import -- \
+    --database "$instance_root/issues.sqlite" fixtures/issues.jsonl
 # tauri-driver emits no readiness event; trace the drivers' actual listen calls.
-exec timeout 1800s xvfb-run -a python3 - <<'PYDRIVER'
+timeout 1800s xvfb-run -a python3 - <<'PYDRIVER'
 import os
 import re
 import signal
