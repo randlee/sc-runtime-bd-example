@@ -61,7 +61,7 @@ async fn paging_walks_every_record_once_and_accepts_both_export_shapes() {
             cursor: None
         })
         .await,
-        Err(IssueStoreError::InvalidLimit)
+        Err(IssueStoreError::InvalidLimit(_))
     ));
 }
 

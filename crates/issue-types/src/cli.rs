@@ -47,7 +47,8 @@ mod tests {
     use clap::Parser;
 
     use super::*;
-    use crate::MAX_PAGE_SIZE;
+    use crate::{InvalidPageLimit, MAX_PAGE_SIZE};
+    use std::error::Error as _;
 
     #[derive(Parser)]
     struct TestCli {
@@ -76,7 +77,13 @@ mod tests {
         assert!(body.get("paging").is_none());
 
         let too_many = (MAX_PAGE_SIZE + 1).to_string();
-        assert!(TestCli::try_parse_from(["issue", "ready", "--limit", &too_many]).is_err());
+        let error = TestCli::try_parse_from(["issue", "ready", "--limit", &too_many])
+            .err()
+            .expect("the page limit is rejected");
+        assert_eq!(
+            error.source().unwrap().to_string(),
+            InvalidPageLimit.to_string()
+        );
     }
 
     #[test]

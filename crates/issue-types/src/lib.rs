@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod paging;
+pub use paging::{InvalidPageLimit, validate_page_limit};
+
 #[cfg(feature = "cli")]
 mod cli;
 
@@ -160,7 +163,7 @@ pub struct GetIssue {
 #[cfg_attr(feature = "cli", derive(clap::Args))]
 pub struct Paging {
     /// Maximum number of issues in this page. Defaults to 50.
-    #[cfg_attr(feature = "cli", arg(long, value_parser = clap::value_parser!(u16).range(1..=i64::from(MAX_PAGE_SIZE))))]
+    #[cfg_attr(feature = "cli", arg(long, value_parser = paging::parse_page_limit))]
     #[cfg_attr(feature = "schema", schemars(range(min = 1, max = MAX_PAGE_SIZE)))]
     #[cfg_attr(feature = "schema", schema(minimum = 1, maximum = 200))]
     pub limit: Option<u16>,

@@ -5,7 +5,7 @@ use sc_command::{ErrorKind, OpError};
 
 pub(crate) fn issue_error(error: IssueStoreError) -> OpError {
     match error {
-        IssueStoreError::InvalidLimit => api_types::input_error(&error.to_string()),
+        IssueStoreError::InvalidLimit(_) => api_types::input_error(&error.to_string()),
         IssueStoreError::NotFound(_) => {
             OpError::from_code(ErrorKind::NotFound, "ISSUE.NOT_FOUND", error.to_string())
         }

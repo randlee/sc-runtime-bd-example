@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use bd_example_issue_types::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
+use bd_example_issue_types::{DEFAULT_PAGE_SIZE, InvalidPageLimit, validate_page_limit};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -52,8 +52,8 @@ pub enum IssueStoreError {
     Json(#[from] serde_json::Error),
     #[error("unsupported beads export schema version {0}")]
     ExportVersion(u32),
-    #[error("page limit must be between 1 and {MAX_PAGE_SIZE}")]
-    InvalidLimit,
+    #[error(transparent)]
+    InvalidLimit(#[from] InvalidPageLimit),
     #[error("issue {0} was not found")]
     NotFound(String),
 }
@@ -183,10 +183,7 @@ impl IssueStore {
         search: Option<&str>,
         ready: bool,
     ) -> Result<IssuePage, IssueStoreError> {
-        let limit = filter.paging.limit.unwrap_or(DEFAULT_PAGE_SIZE);
-        if !(1..=MAX_PAGE_SIZE).contains(&limit) {
-            return Err(IssueStoreError::InvalidLimit);
-        }
+        let limit = validate_page_limit(filter.paging.limit.unwrap_or(DEFAULT_PAGE_SIZE))?;
         let records: Vec<String> = sqlx::query_scalar(
             "SELECT i.record FROM issues i
              WHERE (?1 IS NULL OR i.id > ?1)
