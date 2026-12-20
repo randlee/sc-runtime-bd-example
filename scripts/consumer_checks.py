@@ -95,11 +95,13 @@ def server_only_names(crates: Path = Path("crates")) -> set[str]:
 
 
 def observability() -> None:
-    root = Path("Cargo.toml").read_text(encoding="utf-8")
+    root_manifest = Path("Cargo.toml")
+    root = root_manifest.read_text(encoding="utf-8")
     daemon = Path("crates/daemon/Cargo.toml").read_text(encoding="utf-8")
-    service = Path("crates/service/Cargo.toml").read_text(encoding="utf-8")
-    combined = root + daemon + service
-    if "sc-observability-otlp" in combined:
+    manifests = [root_manifest, *Path("crates").glob("*/Cargo.toml")]
+    if any(
+        "sc-observability-otlp" in path.read_text(encoding="utf-8") for path in manifests
+    ):
         fail("sc-observability-otlp is present")
     if not workspace_dep_version(root, "sc-observability"):
         fail("workspace.dependencies must declare sc-observability")
