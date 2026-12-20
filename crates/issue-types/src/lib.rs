@@ -150,7 +150,7 @@ pub struct IssueDetail {
 #[cfg_attr(feature = "cli", derive(clap::Args))]
 pub struct GetIssue {
     /// Identifier of the issue to retrieve.
-    #[cfg_attr(feature = "cli", arg(long))]
+    #[cfg_attr(feature = "cli", arg(long, verbatim_doc_comment))]
     pub id: String,
 }
 
