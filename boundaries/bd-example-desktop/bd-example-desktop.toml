@@ -1,0 +1,26 @@
+# Initial selected application inventory; consumer-owned after generation.
+boundary_id = "BOUNDARY-bd-example-desktop"
+owner_package = "bd-example-desktop"
+owner_crate_path = "bd_example_desktop"
+name = "bd-example-desktop"
+[public]
+facade = "bd_example_desktop::main"
+[implementation]
+type = "marker"
+module = "bd_example_desktop"
+visibility = "public"
+constructor = "none"
+[composition]
+roots = ["main"]
+[dependencies]
+allowed_dependencies = ["bd-example-daemon"]
+allowed_dependents = []
+forbidden_edges = []
+[references]
+scope = "outside_owner_crate"
+forbidden = []
+[testing]
+allowed_test_double_paths = []
+forbidden_test_bypasses = []
+[status]
+state = "concrete_landed"
