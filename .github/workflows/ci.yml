@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   project:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
@@ -35,6 +35,44 @@ jobs:
 
       - name: Install native desktop dependencies
         run: bash crates/desktop/tests/native-smoke.sh install
+
+      - name: Resolve SDKs from the template revision before publication
+        run: |
+          set -euo pipefail
+          revision=$(python3 -c 'import json; template = json.load(open("generation.json"))["template"]; print("" if template.get("tag") else template["revision"])')
+          if [[ -z "$revision" ]]; then
+            exit 0
+          fi
+
+          runtime="$RUNNER_TEMP/sc-runtime"
+          git init -q "$runtime"
+          git -C "$runtime" fetch --depth=1 https://github.com/randlee/sc-runtime.git "$revision"
+          git -C "$runtime" checkout -q --detach FETCH_HEAD
+          python3 - "$runtime" <<'PY'
+          import json
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          with Path(".cargo/config.toml").open("a", encoding="utf-8") as config:
+              config.write("\n[patch.crates-io]\n")
+              for manifest in sorted((root / "crates").glob("*/Cargo.toml")):
+                  package = tomllib.loads(manifest.read_text())["package"]
+                  config.write(f'{package["name"]} = {{ path = {json.dumps(str(manifest.parent))} }}\n')
+          PY
+
+          package="$runtime/packages/sc-runtime-ui"
+          npm --prefix "$package" ci
+          npm --prefix "$package" run build
+          npm pack "$package" --pack-destination "$RUNNER_TEMP"
+          npm --prefix ui pkg set "dependencies.sc-runtime-ui=file:$RUNNER_TEMP/sc-runtime-ui-0.7.0.tgz"
+
+      - name: Seeded HTTP, MCP, and desktop bridge parity
+        run: |
+          just ui-install
+          SC_UI_NODE="$(command -v node)" cargo test -p bd-example-daemon \
+            --no-default-features --features mcp,ui-desktop --test parity --test bridge_parity
 
 
       - name: Install tbls
