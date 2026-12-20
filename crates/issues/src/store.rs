@@ -87,6 +87,14 @@ impl IssueStore {
         Ok(Self { pool })
     }
 
+    /// Checks that the issue table can be read, including when it is empty.
+    pub async fn check_ready(&self) -> Result<(), IssueStoreError> {
+        sqlx::query_scalar::<_, String>("SELECT id FROM issues LIMIT 1")
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Replaces the imported snapshot atomically. Local comments survive refreshes.
     pub async fn import(&self, export: &str) -> Result<usize, IssueStoreError> {
         let mut issues = Vec::new();

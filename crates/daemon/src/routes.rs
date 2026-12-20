@@ -1,15 +1,15 @@
 //! Project router composition and the store readiness probe.
 
 use axum::{extract::State, routing::get};
+use bd_example_issues::IssueStore;
 use sc_command::Envelope;
-use service::Stores;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 /// Adds the store readiness probe to the registered operation routes.
 ///
 /// The runtime mounts the process health probe and OpenAPI endpoints.
-pub fn router(stores: Stores, built_http: OpenApiRouter) -> OpenApiRouter {
+pub fn router(stores: IssueStore, built_http: OpenApiRouter) -> OpenApiRouter {
     let readiness = OpenApiRouter::with_openapi(ready_openapi())
         .route("/ready", get(ready_route))
         .with_state(stores);
@@ -37,10 +37,12 @@ struct ReadyApi;
     description = "Probes the configured stores. This diagnostic has no MCP tool or CLI command.",
     responses((status = 200, description = "Stores are reachable", body = Envelope<ReadyBody>))
 )]
-async fn ready_route(State(stores): State<Stores>) -> Envelope<ReadyBody> {
+async fn ready_route(State(stores): State<IssueStore>) -> Envelope<ReadyBody> {
     Envelope::from(
-        service::ready(&stores)
+        stores
+            .check_ready()
             .await
-            .map(|()| ReadyBody { status: "ready" }),
+            .map(|()| ReadyBody { status: "ready" })
+            .map_err(crate::ops::issue_error),
     )
 }

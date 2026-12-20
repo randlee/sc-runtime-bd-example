@@ -1,37 +1,22 @@
-#[path = "support/project.rs"]
-mod project;
-
-use api_types::{CreateWidget, WidgetName};
+use api_types::issues::{ISSUE_COMMENT_ADD, ISSUE_GET, ISSUE_LIST, ISSUE_READY, ISSUE_SEARCH};
 use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
+use bd_example_issues::IssueStore;
 use sc_runtime::{Daemon, DaemonConfig, testing::DaemonFixture};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn every_route_response_matches_declared_schema() {
-    let Some(project) = project::Project::open()
+    let store = IssueStore::open(":memory:").await.expect("issue database");
+    store
+        .import(include_str!("../../../fixtures/issues.jsonl"))
         .await
-        .expect("real application stores")
-    else {
-        return;
-    };
-    let built = daemon::ops::build(
-        project.stores.clone(),
-        #[cfg(feature = "cron")]
-        Some(project.cron.clone()),
-    )
-    .expect("operations");
-    let get_id = seed(&project.stores, "get").await;
-    #[cfg(feature = "general-db")]
-    let delete_id = seed(&project.stores, "delete").await;
-    #[cfg(feature = "general-db")]
-    let row_id = seed(&project.stores, "delete row").await;
-    #[cfg(feature = "cron")]
-    let schedule = seed_cron(&project).await;
-    let router = daemon::routes::router(project.stores.clone(), built.http);
+        .expect("seed issue fixture");
+    let built = daemon::ops::build(store.clone()).expect("operations");
+    let router = daemon::routes::router(store, built.http);
     let (http, document) = router.clone().split_for_parts();
     let spec = serde_json::to_value(document).expect("OpenAPI JSON");
     let (described, _) = daemon::ops::describe().expect("API description");
@@ -60,26 +45,13 @@ async fn every_route_response_matches_declared_schema() {
         };
         let name = operation["operationId"].as_str().expect("operation name");
         let body = match name {
-            name if name == api_types::WIDGET_CREATE.as_str() => json!({"name": "new"}),
-            name if name == api_types::WIDGET_GET.as_str() => json!({"id": get_id}),
-            #[cfg(feature = "general-db")]
-            name if name == api_types::WIDGET_DELETE.as_str() => json!({"id": delete_id}),
-            #[cfg(feature = "general-db")]
-            name if name == api_types::DELETE_ROW.as_str() => {
-                json!({"table": "widgets", "id": row_id})
+            name if name == ISSUE_LIST.as_str() => json!({"status": "closed", "limit": 3}),
+            name if name == ISSUE_GET.as_str() => json!({"id": "run-phase-j.9.2"}),
+            name if name == ISSUE_READY.as_str() => json!({"limit": 1}),
+            name if name == ISSUE_SEARCH.as_str() => json!({"text": "npm channel"}),
+            name if name == ISSUE_COMMENT_ADD.as_str() => {
+                json!({"issue_id": "run-phase-j.9.2", "author": "user-1", "text": "Reviewed."})
             }
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_ADD.as_str() => schedule_body("new-schedule"),
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_LIST.as_str() => json!({}),
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_REMOVE.as_str() => json!({"id": schedule[0]}),
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_ENABLE.as_str() => json!({"id": schedule[1]}),
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_DISABLE.as_str() => json!({"id": schedule[2]}),
-            #[cfg(feature = "cron")]
-            name if name == api_types::CRON_TRIGGER.as_str() => json!({"id": schedule[3]}),
             other => panic!("no valid test input for {other}"),
         };
 
@@ -111,14 +83,9 @@ async fn every_route_response_matches_declared_schema() {
             .validate(&value)
             .unwrap_or_else(|error| panic!("{name} success: {error}"));
 
-        let invalid = if name == api_types::WIDGET_CREATE.as_str() {
-            json!({"name": "x".repeat(api_types::MAX_WIDGET_NAME_LEN + 1)})
-        } else {
-            Value::Bool(false)
-        };
         let rejected: Value = fixture
             .client()
-            .post(path, &invalid)
+            .post(path, &Value::Bool(false))
             .await
             .expect("failure envelope");
         assert_eq!(rejected["ok"], false, "{name}: {rejected}");
@@ -132,51 +99,4 @@ async fn every_route_response_matches_declared_schema() {
             .unwrap_or_else(|error| panic!("{name} failure: {error}"));
     }
     fixture.shutdown().await.expect("fixture shutdown");
-}
-
-async fn seed(stores: &service::Stores, name: &str) -> String {
-    service::create_widget(
-        stores,
-        CreateWidget {
-            name: WidgetName::parse(name).expect("name"),
-        },
-    )
-    .await
-    .expect("seed widget")
-    .id
-    .into()
-}
-
-#[cfg(feature = "cron")]
-fn schedule_body(name: &str) -> Value {
-    json!({
-        "name": name, "cron": "0 * * * * *",
-        "job": {"kind": "monty", "spec": {"source": "[]"}, "timeout": {"secs": 5, "nanos": 0}},
-        "input": null
-    })
-}
-
-#[cfg(feature = "cron")]
-async fn seed_cron(project: &project::Project) -> Vec<i64> {
-    let cron = project.cron.clone();
-    let mut ids = Vec::new();
-    for name in ["remove", "enable", "disable", "trigger"] {
-        let item: api_types::CronAdd =
-            serde_json::from_value(schedule_body(name)).expect("schedule DTO");
-        let added = cron
-            .add(sc_cron::NewSchedule {
-                name: item.name,
-                cron: item.cron,
-                job: sc_invoke::Job {
-                    kind: sc_invoke::JobKind::new(&item.job.kind).expect("job kind"),
-                    spec: item.job.spec,
-                    timeout: std::time::Duration::from_secs(item.job.timeout.secs),
-                },
-                input: item.input,
-            })
-            .await
-            .expect("seed cron schedule");
-        ids.push(added.get());
-    }
-    ids
 }

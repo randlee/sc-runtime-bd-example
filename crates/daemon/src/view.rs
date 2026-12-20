@@ -2,7 +2,7 @@
 
 use sc_command::mcp_app::{self, ViewUri};
 
-const VIEW: ViewUri = match ViewUri::new("ui://widget/view.html") {
+const VIEW: ViewUri = match ViewUri::new("ui://bd-example/ready.html") {
     Some(uri) => uri,
     None => panic!("invalid view uri"),
 };
